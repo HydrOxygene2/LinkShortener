@@ -83,6 +83,7 @@ import { Head, Link } from '@inertiajs/vue3';
                     <a
                         href="https://laravel.com/docs"
                         target="_blank"
+                        rel="noopener noreferrer"
                         class="inline-block rounded-md border border-[#19140035] px-6 py-2.5 text-sm font-medium hover:border-[#1915014a] dark:border-[#3E3E3A] dark:hover:border-[#62605b]"
                     >
                         Learn more
