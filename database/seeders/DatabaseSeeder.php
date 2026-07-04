@@ -2,22 +2,39 @@
 
 namespace Database\Seeders;
 
+use App\Models\Click;
+use App\Models\Url;
 use App\Models\User;
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database.
+     * Seed the application's database with a demo user, 10 URLs, and a
+     * realistic number of clicks (50–200) per URL.
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $user = User::factory()->create([
+            'name' => 'Demo User',
+            'email' => 'demo@example.com',
         ]);
+
+        // 10 links for the demo user, spanning a mix of realistic states.
+        $urls = collect()
+            ->merge(Url::factory(6)->for($user)->create())
+            ->merge(Url::factory(1)->for($user)->expired()->create())
+            ->merge(Url::factory(1)->for($user)->passwordProtected()->create())
+            ->merge(Url::factory(1)->for($user)->withCustomSlug()->create())
+            ->merge(Url::factory(1)->for($user)->inactive()->create());
+
+        // Give each link 50–200 clicks and sync the denormalized counter.
+        $urls->each(function (Url $url): void {
+            $count = random_int(50, 200);
+
+            Click::factory($count)->for($url)->create();
+
+            $url->update(['click_count' => $count]);
+        });
     }
 }
