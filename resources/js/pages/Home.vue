@@ -1,5 +1,57 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import type { SharedData } from '@/types';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+
+const page = usePage<SharedData>();
+
+// The shorten form. Advanced fields are optional and hidden by default.
+const form = useForm({
+    original_url: '',
+    custom_slug: '',
+    title: '',
+    expires_at: '',
+    password: '',
+});
+
+const showAdvanced = ref(false);
+const autoSubmit = ref(false);
+const copied = ref(false);
+
+// The freshly created short URL is flashed back after a successful submit.
+const shortUrl = computed<string | null>(() => page.props.flash?.short_url ?? null);
+
+const submit = () => {
+    form.post(route('urls.store'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            form.reset();
+            showAdvanced.value = false;
+        },
+    });
+};
+
+// Paste detection: when "auto-submit on paste" is enabled and a URL is pasted,
+// submit automatically once the input value has updated.
+const onPaste = () => {
+    if (!autoSubmit.value) {
+        return;
+    }
+    window.setTimeout(() => {
+        if (form.original_url.trim() !== '') {
+            submit();
+        }
+    }, 50);
+};
+
+const copy = async () => {
+    if (!shortUrl.value) {
+        return;
+    }
+    await navigator.clipboard.writeText(shortUrl.value);
+    copied.value = true;
+    window.setTimeout(() => (copied.value = false), 2000);
+};
 </script>
 
 <template>
@@ -30,7 +82,7 @@ import { Head, Link } from '@inertiajs/vue3';
             </div>
 
             <nav class="flex items-center gap-3 text-sm">
-                <template v-if="$page.props.auth.user">
+                <template v-if="page.props.auth.user">
                     <Link
                         :href="route('dashboard')"
                         class="inline-block rounded-sm border border-[#19140035] px-5 py-1.5 leading-normal text-[#1b1b18] hover:border-[#1915014a] dark:border-[#3E3E3A] dark:text-[#EDEDEC] dark:hover:border-[#62605b]"
@@ -63,9 +115,132 @@ import { Head, Link } from '@inertiajs/vue3';
             </nav>
         </header>
 
-        <!-- Hero -->
         <main class="flex flex-1 items-center justify-center px-6 py-16 lg:px-8">
-            <div class="mx-auto max-w-2xl text-center">
+            <!-- Authenticated users get the shorten form -->
+            <div v-if="page.props.auth.user" class="mx-auto w-full max-w-xl">
+                <h1 class="text-center text-3xl font-bold tracking-tight sm:text-4xl">Shorten a URL</h1>
+                <p class="mt-3 text-center text-[#706f6c] dark:text-[#A1A09A]">Paste a long link and get a short, shareable one.</p>
+
+                <!-- Success state -->
+                <div v-if="shortUrl" class="mt-8 rounded-lg border border-green-600/30 bg-green-50 p-4 dark:border-green-500/30 dark:bg-green-950/30">
+                    <p class="text-sm font-medium text-green-700 dark:text-green-400">Your short URL is ready!</p>
+                    <div class="mt-2 flex items-center gap-2">
+                        <input
+                            :value="shortUrl"
+                            readonly
+                            class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#161615]"
+                        />
+                        <button
+                            type="button"
+                            @click="copy"
+                            class="shrink-0 cursor-pointer rounded-md border border-black bg-[#1b1b18] px-4 py-2 text-sm font-medium text-white hover:bg-black dark:border-[#eeeeec] dark:bg-[#eeeeec] dark:text-[#1C1C1A] dark:hover:bg-white"
+                        >
+                            {{ copied ? 'Copied!' : 'Copy' }}
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Form -->
+                <form @submit.prevent="submit" class="mt-8 flex flex-col gap-4">
+                    <div>
+                        <label for="original_url" class="mb-1 block text-sm font-medium">Long URL</label>
+                        <input
+                            id="original_url"
+                            v-model="form.original_url"
+                            type="url"
+                            required
+                            placeholder="https://example.com/very/long/link"
+                            autocomplete="off"
+                            @paste="onPaste"
+                            class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm focus:border-[#1b1b18] focus:outline-none dark:border-[#3E3E3A] dark:bg-[#161615] dark:focus:border-[#EDEDEC]"
+                        />
+                        <p v-if="form.errors.original_url" class="mt-1 text-sm text-red-600 dark:text-red-400">
+                            {{ form.errors.original_url }}
+                        </p>
+                    </div>
+
+                    <label class="flex items-center gap-2 text-sm text-[#706f6c] dark:text-[#A1A09A]">
+                        <input v-model="autoSubmit" type="checkbox" class="rounded" />
+                        Auto-submit when I paste a link
+                    </label>
+
+                    <!-- Advanced options toggle -->
+                    <button
+                        type="button"
+                        @click="showAdvanced = !showAdvanced"
+                        class="self-start text-sm font-medium text-[#f53003] hover:underline dark:text-[#FF4433]"
+                    >
+                        {{ showAdvanced ? '− Hide advanced options' : '+ Advanced options' }}
+                    </button>
+
+                    <div v-show="showAdvanced" class="flex flex-col gap-4 rounded-lg border border-[#19140020] p-4 dark:border-[#3E3E3A]">
+                        <div>
+                            <label for="custom_slug" class="mb-1 block text-sm font-medium">Custom slug</label>
+                            <input
+                                id="custom_slug"
+                                v-model="form.custom_slug"
+                                type="text"
+                                placeholder="my-link"
+                                class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#161615]"
+                            />
+                            <p v-if="form.errors.custom_slug" class="mt-1 text-sm text-red-600 dark:text-red-400">
+                                {{ form.errors.custom_slug }}
+                            </p>
+                        </div>
+
+                        <div>
+                            <label for="title" class="mb-1 block text-sm font-medium">Title</label>
+                            <input
+                                id="title"
+                                v-model="form.title"
+                                type="text"
+                                placeholder="Friendly name (optional)"
+                                class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#161615]"
+                            />
+                            <p v-if="form.errors.title" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.title }}</p>
+                        </div>
+
+                        <div>
+                            <label for="expires_at" class="mb-1 block text-sm font-medium">Expires at</label>
+                            <input
+                                id="expires_at"
+                                v-model="form.expires_at"
+                                type="datetime-local"
+                                class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#161615]"
+                            />
+                            <p v-if="form.errors.expires_at" class="mt-1 text-sm text-red-600 dark:text-red-400">
+                                {{ form.errors.expires_at }}
+                            </p>
+                        </div>
+
+                        <div>
+                            <label for="password" class="mb-1 block text-sm font-medium">Password</label>
+                            <input
+                                id="password"
+                                v-model="form.password"
+                                type="password"
+                                placeholder="Protect this link (optional)"
+                                autocomplete="new-password"
+                                class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#161615]"
+                            />
+                            <p v-if="form.errors.password" class="mt-1 text-sm text-red-600 dark:text-red-400">
+                                {{ form.errors.password }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <button
+                        type="submit"
+                        :disabled="form.processing"
+                        class="mt-2 inline-flex items-center justify-center rounded-md border border-black bg-[#1b1b18] px-6 py-2.5 text-sm font-medium text-white hover:bg-black disabled:opacity-60 dark:border-[#eeeeec] dark:bg-[#eeeeec] dark:text-[#1C1C1A] dark:hover:bg-white"
+                    >
+                        {{ form.processing ? 'Shortening…' : 'Shorten URL' }}
+                    </button>
+                </form>
+            </div>
+
+            <!-- Guests get the marketing hero -->
+            <div v-else class="mx-auto max-w-2xl text-center">
                 <span
                     class="inline-flex items-center rounded-full border border-[#19140020] px-3 py-1 text-xs font-medium text-[#706f6c] dark:border-[#3E3E3A] dark:text-[#A1A09A]"
                 >
@@ -84,7 +259,7 @@ import { Head, Link } from '@inertiajs/vue3';
 
                 <div class="mt-10 flex items-center justify-center gap-4">
                     <Link
-                        :href="$page.props.auth.user ? route('dashboard') : route('register')"
+                        :href="route('register')"
                         class="inline-block rounded-md border border-black bg-[#1b1b18] px-6 py-2.5 text-sm font-medium text-white hover:bg-black dark:border-[#eeeeec] dark:bg-[#eeeeec] dark:text-[#1C1C1A] dark:hover:bg-white"
                     >
                         Get started
