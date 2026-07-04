@@ -22,18 +22,6 @@ class UrlShortenerService
     private const ALPHABET = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
     /**
-     * Slugs that may never be used, because they collide with real
-     * application routes (a slug becomes a top-level path in issue #6).
-     *
-     * @var list<string>
-     */
-    public const RESERVED_SLUGS = [
-        'api', 'admin', 'login', 'register', 'dashboard', 'profile', 'settings',
-        'logout', 'home', 'password', 'forgot-password', 'reset-password',
-        'verify-email', 'confirm-password', 'urls', 'storage', 'up',
-    ];
-
-    /**
      * Create and persist a shortened link.
      *
      * @param  array{original_url: string, custom_slug?: ?string, title?: ?string, expires_at?: mixed, password?: ?string, user_id?: ?int}  $data
@@ -45,7 +33,7 @@ class UrlShortenerService
 
         $customSlug = $data['custom_slug'] ?? null;
 
-        if ($customSlug !== null && $this->isReserved($customSlug)) {
+        if ($customSlug !== null && $this->isSlugReserved($customSlug)) {
             throw new InvalidArgumentException("The slug \"{$customSlug}\" is reserved and cannot be used.");
         }
 
@@ -74,7 +62,7 @@ class UrlShortenerService
         for ($attempt = 0; $attempt < self::MAX_SLUG_RETRIES; $attempt++) {
             $slug = $this->randomSlug($length);
 
-            if (! $this->isReserved($slug) && ! Url::where('slug', $slug)->exists()) {
+            if ($this->isSlugAvailable($slug)) {
                 return $slug;
             }
         }
@@ -84,10 +72,23 @@ class UrlShortenerService
 
     /**
      * Whether a slug is on the reserved list (case-insensitive).
+     *
+     * The list lives in config/shortener.php so it can be edited without code
+     * changes and shared with the request validation layer.
      */
-    public function isReserved(string $slug): bool
+    public function isSlugReserved(string $slug): bool
     {
-        return in_array(strtolower($slug), self::RESERVED_SLUGS, true);
+        $reserved = array_map('strtolower', (array) config('shortener.reserved_slugs', []));
+
+        return in_array(strtolower($slug), $reserved, true);
+    }
+
+    /**
+     * Whether a slug can be used: not reserved and not already taken.
+     */
+    public function isSlugAvailable(string $slug): bool
+    {
+        return ! $this->isSlugReserved($slug) && ! Url::where('slug', $slug)->exists();
     }
 
     /**
