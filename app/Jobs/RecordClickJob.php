@@ -31,10 +31,11 @@ class RecordClickJob implements ShouldQueue
     public function handle(UserAgentParserService $parser, ReferrerParser $referrers): void
     {
         $parsed = $parser->parse($this->userAgent);
+        $ip = $this->resolveIp();
 
-        Click::create([
+        $click = Click::create([
             'url_id' => $this->urlId,
-            'ip_address' => $this->resolveIp(),
+            'ip_address' => $ip,
             'user_agent' => $this->userAgent,
             'referrer' => $this->referrer,
             'referrer_domain' => $referrers->domain($this->referrer),
@@ -43,8 +44,13 @@ class RecordClickJob implements ShouldQueue
             'os' => $parsed['os'],
             'device_type' => $parsed['device_type'],
             'is_bot' => $parser->isBot($this->userAgent),
-            // country/city are filled by the geolocation job (issue #8).
+            // country/city are filled by the chained geolocation job below.
         ]);
+
+        // Resolve country/city asynchronously (issue #8) — never on this path.
+        if ($ip !== null && config('shortener.geolocation.enabled', true)) {
+            GeolocateClickJob::dispatch($click->id, $ip);
+        }
     }
 
     /**

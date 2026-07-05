@@ -37,4 +37,24 @@ return [
         'anonymize_ip' => env('ANONYMIZE_IP', false),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Geolocation
+    |--------------------------------------------------------------------------
+    |
+    | Resolves visitor IPs to country/city on a queued job. Provider is either
+    | 'maxmind' (local GeoLite2 .mmdb — run `php artisan geoip:update`, needs a
+    | MAXMIND_LICENSE_KEY) or 'ip-api' (HTTP, no key, rate-limited). Failures and
+    | private IPs degrade gracefully to null.
+    |
+    */
+
+    'geolocation' => [
+        'enabled' => env('GEOLOCATION_ENABLED', true),
+        'provider' => env('GEOLOCATION_PROVIDER', 'maxmind'), // 'maxmind' | 'ip-api'
+        'database_path' => storage_path('app/geoip/GeoLite2-City.mmdb'),
+        'cache_ttl' => 86400, // seconds (24h)
+        'maxmind_license_key' => env('MAXMIND_LICENSE_KEY'),
+    ],
+
 ];
