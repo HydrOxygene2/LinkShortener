@@ -94,6 +94,27 @@ class Url extends Model
     }
 
     /**
+     * Scope to links that have not expired (no expiry, or expiry in the future).
+     *
+     * @param  Builder<Url>  $query
+     */
+    public function scopeNotExpired(Builder $query): void
+    {
+        $query->where(function (Builder $query) {
+            $query->whereNull('expires_at')
+                ->orWhere('expires_at', '>', now());
+        });
+    }
+
+    /**
+     * Whether this link's expiration date has passed.
+     */
+    public function isExpired(): bool
+    {
+        return $this->expires_at !== null && $this->expires_at->isPast();
+    }
+
+    /**
      * Scope to links owned by a given user (accepts a User or an id).
      *
      * @param  Builder<Url>  $query
