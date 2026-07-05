@@ -3,13 +3,67 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreUrlRequest;
+use App\Http\Requests\UpdateUrlRequest;
+use App\Models\Url;
 use App\Services\UrlShortenerService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 use InvalidArgumentException;
 
 class UrlController extends Controller
 {
+    /** Sort options exposed by the dashboard. */
+    private const SORTS = [
+        'newest' => ['created_at', 'desc'],
+        'oldest' => ['created_at', 'asc'],
+        'most_clicks' => ['click_count', 'desc'],
+        'least_clicks' => ['click_count', 'asc'],
+    ];
+
+    /**
+     * The authenticated user's links: searchable, sortable, paginated.
+     */
+    public function index(Request $request): Response
+    {
+        $search = trim((string) $request->query('search', ''));
+        $sort = array_key_exists($request->query('sort'), self::SORTS) ? $request->query('sort') : 'newest';
+        [$column, $direction] = self::SORTS[$sort];
+
+        $urls = Url::belongingTo($request->user())
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('title', 'like', "%{$search}%")
+                        ->orWhere('original_url', 'like', "%{$search}%")
+                        ->orWhere('slug', 'like', "%{$search}%");
+                });
+            })
+            ->orderBy($column, $direction)
+            ->paginate(15)
+            ->withQueryString()
+            ->through(fn (Url $url): array => [
+                'id' => $url->id,
+                'slug' => $url->slug,
+                'short_url' => $url->short_url,
+                'original_url' => $url->original_url,
+                'title' => $url->title,
+                'click_count' => $url->click_count,
+                'is_active' => $url->is_active,
+                'has_password' => $url->password !== null,
+                'expires_at' => $url->expires_at,
+                'max_clicks' => $url->max_clicks,
+                'created_at' => $url->created_at,
+            ]);
+
+        return Inertia::render('Dashboard', [
+            'urls' => $urls,
+            'filters' => ['search' => $search, 'sort' => $sort],
+        ]);
+    }
+
     /**
      * Create a new shortened URL for the authenticated user.
      */
@@ -32,5 +86,49 @@ class UrlController extends Controller
             'success' => 'Your short URL is ready!',
             'short_url' => $url->short_url,
         ]);
+    }
+
+    /**
+     * Update an editable link (title, expiry, password, active, max clicks).
+     * The original URL and slug are immutable.
+     */
+    public function update(UpdateUrlRequest $request, Url $url): RedirectResponse
+    {
+        Gate::authorize('update', $url);
+
+        $data = $request->validated();
+
+        // A blank password field means "leave unchanged" rather than "clear".
+        if (empty($data['password'])) {
+            unset($data['password']);
+        }
+
+        $url->update($data);
+
+        return back()->with('success', 'Link updated.');
+    }
+
+    /**
+     * Permanently delete a link and (via FK cascade) all its clicks.
+     */
+    public function destroy(Url $url): RedirectResponse
+    {
+        Gate::authorize('delete', $url);
+
+        $url->delete();
+
+        return back()->with('success', 'Link deleted.');
+    }
+
+    /**
+     * Toggle a link's active/inactive state.
+     */
+    public function toggle(Url $url): RedirectResponse
+    {
+        Gate::authorize('toggle', $url);
+
+        $url->update(['is_active' => ! $url->is_active]);
+
+        return back()->with('success', $url->is_active ? 'Link activated.' : 'Link deactivated.');
     }
 }

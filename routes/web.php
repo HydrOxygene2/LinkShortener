@@ -10,14 +10,22 @@ Route::get('/', function () {
     return Inertia::render('Home');
 })->name('home');
 
-Route::get('dashboard', function () {
-    return Inertia::render('Dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+// The "My Links" dashboard: the authenticated user's links.
+Route::get('dashboard', [UrlController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('dashboard');
 
 // Create a shortened URL (guest shortening comes in a later issue).
 Route::post('urls', [UrlController::class, 'store'])
     ->middleware('auth')
     ->name('urls.store');
+
+// Manage an existing link (owner-only, enforced by UrlPolicy).
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::put('urls/{url}', [UrlController::class, 'update'])->name('urls.update');
+    Route::delete('urls/{url}', [UrlController::class, 'destroy'])->name('urls.destroy');
+    Route::patch('urls/{url}/toggle', [UrlController::class, 'toggle'])->name('urls.toggle');
+});
 
 // Public, rate-limited slug availability check for the live form indicator.
 Route::get('api/slugs/{slug}/available', SlugAvailabilityController::class)
