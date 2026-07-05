@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { EXPIRY_PRESETS, type ExpiryPreset, expiryPresetValue } from '@/composables/useExpiry';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
@@ -59,6 +60,19 @@ const copy = async (row: UrlRow) => {
 // ---- Status helpers ---------------------------------------------------------
 const isExpired = (row: UrlRow) => row.expires_at !== null && new Date(row.expires_at) < new Date();
 
+// "Expiring soon" = a future expiry within the next 24 hours.
+const expiringSoon = (row: UrlRow) => {
+    if (row.expires_at === null) return false;
+    const when = new Date(row.expires_at).getTime();
+    const now = Date.now();
+    return when > now && when - now < 24 * 3600 * 1000;
+};
+
+const untilExpiry = (row: UrlRow) => {
+    const mins = Math.round((new Date(row.expires_at as string).getTime() - Date.now()) / 60000);
+    return mins < 60 ? `${mins}m` : `${Math.round(mins / 60)}h`;
+};
+
 const relative = (iso: string) => {
     const diff = (Date.now() - new Date(iso).getTime()) / 1000;
     const units: [number, string][] = [
@@ -100,6 +114,10 @@ const openEdit = (row: UrlRow) => {
     editForm.password = '';
     editForm.is_active = row.is_active;
     editForm.max_clicks = row.max_clicks;
+};
+
+const setEditExpiry = (preset: ExpiryPreset) => {
+    editForm.expires_at = expiryPresetValue(preset);
 };
 
 const submitEdit = () => {
@@ -200,6 +218,11 @@ const destroy = (row: UrlRow) => {
                                 >Expired</span
                             >
                             <span
+                                v-else-if="expiringSoon(row)"
+                                class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+                                >Expires in {{ untilExpiry(row) }}</span
+                            >
+                            <span
                                 v-if="row.has_password"
                                 class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-950 dark:text-amber-300"
                                 >🔒 Protected</span
@@ -280,12 +303,24 @@ const destroy = (row: UrlRow) => {
                     </div>
                     <div>
                         <label class="mb-1 block text-sm font-medium">Expires at</label>
+                        <div class="mb-2 flex flex-wrap gap-1">
+                            <button
+                                v-for="preset in EXPIRY_PRESETS"
+                                :key="preset.key"
+                                type="button"
+                                class="rounded-full border border-[#19140035] px-3 py-0.5 text-xs hover:bg-black/5 dark:border-[#3E3E3A] dark:hover:bg-white/10"
+                                @click="setEditExpiry(preset.key)"
+                            >
+                                {{ preset.label }}
+                            </button>
+                        </div>
                         <input
                             v-model="editForm.expires_at"
                             type="datetime-local"
                             class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#0a0a0a]"
                         />
                         <p v-if="editForm.errors.expires_at" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ editForm.errors.expires_at }}</p>
+                        <p class="mt-1 text-xs text-[#706f6c] dark:text-[#A1A09A]">Set a future date to extend or reactivate an expired link.</p>
                     </div>
                     <div>
                         <label class="mb-1 block text-sm font-medium">Password</label>

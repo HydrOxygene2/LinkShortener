@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { EXPIRY_PRESETS, type ExpiryPreset, expiryPresetValue } from '@/composables/useExpiry';
 import type { SharedData } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
@@ -64,6 +65,11 @@ watch(
         }, 400);
     },
 );
+
+// Quick expiry presets set the datetime-local field (or clear it for "never").
+const setExpiry = (preset: ExpiryPreset) => {
+    form.expires_at = expiryPresetValue(preset);
+};
 
 // The freshly created short URL is flashed back after a successful submit.
 const shortUrl = computed<string | null>(() => page.props.flash?.short_url ?? null);
@@ -277,6 +283,17 @@ const copy = async () => {
 
                         <div>
                             <label for="expires_at" class="mb-1 block text-sm font-medium">Expires at</label>
+                            <div class="mb-2 flex flex-wrap gap-1">
+                                <button
+                                    v-for="preset in EXPIRY_PRESETS"
+                                    :key="preset.key"
+                                    type="button"
+                                    class="rounded-full border border-[#19140035] px-3 py-0.5 text-xs hover:bg-black/5 dark:border-[#3E3E3A] dark:hover:bg-white/10"
+                                    @click="setExpiry(preset.key)"
+                                >
+                                    {{ preset.label }}
+                                </button>
+                            </div>
                             <input
                                 id="expires_at"
                                 v-model="form.expires_at"

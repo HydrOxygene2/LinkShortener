@@ -25,8 +25,8 @@ class RedirectController extends Controller
             return Inertia::render('Errors/LinkNotFound')->toResponse($request)->setStatusCode(404);
         }
 
-        // Expired links show a styled page (handled fully in issue #10).
-        if ($url->expires_at && $url->expires_at->isPast()) {
+        // Expired links show a styled page instead of redirecting.
+        if ($url->isExpired()) {
             return Inertia::render('Errors/LinkExpired', [
                 'expiredAt' => $url->expires_at->diffForHumans(),
             ])->toResponse($request)->setStatusCode(410);
