@@ -24,7 +24,7 @@ Route::get('analytics', [AnalyticsController::class, 'index'])
 
 // Create a shortened URL (guest shortening comes in a later issue).
 Route::post('urls', [UrlController::class, 'store'])
-    ->middleware('auth')
+    ->middleware(['auth', 'throttle:url-creation'])
     ->name('urls.store');
 
 // Manage an existing link (owner-only, enforced by UrlPolicy).
@@ -46,7 +46,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 // Public, rate-limited slug availability check for the live form indicator.
 Route::get('api/slugs/{slug}/available', SlugAvailabilityController::class)
     ->where('slug', '[a-zA-Z0-9-]+')
-    ->middleware('throttle:30,1')
+    ->middleware('throttle:slug-availability')
     ->name('slugs.available');
 
 require __DIR__.'/settings.php';
@@ -62,4 +62,5 @@ Route::post('/{slug}/verify', [RedirectController::class, 'verifyPassword'])
 // application paths; the constraint limits it to single-segment slugs.
 Route::get('/{slug}', [RedirectController::class, 'handle'])
     ->where('slug', '[a-zA-Z0-9-]+')
+    ->middleware('throttle:redirect')
     ->name('redirect');
