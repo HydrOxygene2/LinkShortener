@@ -27,6 +27,7 @@ class UpdateUrlRequest extends FormRequest
             'title' => ['nullable', 'string', 'max:255'],
             'expires_at' => ['nullable', 'date'],
             'password' => ['nullable', 'string', 'min:4'],
+            'remove_password' => ['sometimes', 'boolean'],
             'is_active' => ['required', 'boolean'],
             'max_clicks' => ['nullable', 'integer', 'min:1'],
         ];

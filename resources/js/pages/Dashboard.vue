@@ -100,6 +100,7 @@ const editForm = useForm({
     title: '' as string | null,
     expires_at: '' as string,
     password: '',
+    remove_password: false,
     is_active: true,
     max_clicks: null as number | null,
 });
@@ -112,6 +113,7 @@ const openEdit = (row: UrlRow) => {
     editForm.title = row.title ?? '';
     editForm.expires_at = toLocalInput(row.expires_at);
     editForm.password = '';
+    editForm.remove_password = false;
     editForm.is_active = row.is_active;
     editForm.max_clicks = row.max_clicks;
 };
@@ -327,11 +329,16 @@ const destroy = (row: UrlRow) => {
                         <input
                             v-model="editForm.password"
                             type="password"
+                            :disabled="editForm.remove_password"
                             placeholder="Leave blank to keep unchanged"
                             autocomplete="new-password"
-                            class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#0a0a0a]"
+                            class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm disabled:opacity-50 dark:border-[#3E3E3A] dark:bg-[#0a0a0a]"
                         />
                         <p v-if="editForm.errors.password" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ editForm.errors.password }}</p>
+                        <label v-if="editing?.has_password" class="mt-1 flex items-center gap-2 text-sm text-[#706f6c] dark:text-[#A1A09A]">
+                            <input v-model="editForm.remove_password" type="checkbox" class="rounded" />
+                            Remove password protection
+                        </label>
                     </div>
                     <div>
                         <label class="mb-1 block text-sm font-medium">Max clicks</label>

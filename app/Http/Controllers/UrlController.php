@@ -98,10 +98,14 @@ class UrlController extends Controller
 
         $data = $request->validated();
 
-        // A blank password field means "leave unchanged" rather than "clear".
-        if (empty($data['password'])) {
+        // Password handling: explicit removal wins; otherwise a blank field
+        // means "leave unchanged" rather than "clear".
+        if (! empty($data['remove_password'])) {
+            $data['password'] = null;
+        } elseif (empty($data['password'])) {
             unset($data['password']);
         }
+        unset($data['remove_password']);
 
         $url->update($data);
 
