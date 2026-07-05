@@ -303,6 +303,12 @@ const removeLogo = () => {
                         >
                             QR
                         </button>
+                        <Link
+                            :href="route('urls.analytics', row.id)"
+                            class="rounded-md border border-[#19140035] px-3 py-1 hover:bg-black/5 dark:border-[#3E3E3A] dark:hover:bg-white/10"
+                        >
+                            Analytics
+                        </Link>
                         <button
                             type="button"
                             class="rounded-md border border-[#19140035] px-3 py-1 hover:bg-black/5 dark:border-[#3E3E3A] dark:hover:bg-white/10"
