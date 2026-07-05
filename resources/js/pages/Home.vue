@@ -6,6 +6,9 @@ import { computed, ref, watch } from 'vue';
 
 const page = usePage<SharedData>();
 
+// Guest-created links from the current session (empty for authenticated users).
+withDefaults(defineProps<{ guestLinks?: string[] }>(), { guestLinks: () => [] });
+
 // The shorten form. Advanced fields are optional and hidden by default.
 const form = useForm({
     original_url: '',
@@ -331,39 +334,78 @@ const copy = async () => {
                 </form>
             </div>
 
-            <!-- Guests get the marketing hero -->
-            <div v-else class="mx-auto max-w-2xl text-center">
-                <span
-                    class="inline-flex items-center rounded-full border border-[#19140020] px-3 py-1 text-xs font-medium text-[#706f6c] dark:border-[#3E3E3A] dark:text-[#A1A09A]"
-                >
-                    Fast, private, and reliable
-                </span>
-
-                <h1 class="mt-6 text-4xl font-bold tracking-tight sm:text-6xl">
+            <!-- Guests get a simple shorten form + hero -->
+            <div v-else class="mx-auto w-full max-w-xl text-center">
+                <h1 class="text-4xl font-bold tracking-tight sm:text-5xl">
                     Shorten links.
                     <span class="text-[#f53003] dark:text-[#FF4433]">Track everything.</span>
                 </h1>
+                <p class="mx-auto mt-4 max-w-lg text-[#706f6c] dark:text-[#A1A09A]">Paste a long URL to get a short link — no account needed.</p>
 
-                <p class="mx-auto mt-6 max-w-xl text-lg text-[#706f6c] dark:text-[#A1A09A]">
-                    Turn long, unwieldy URLs into short, memorable links — complete with click analytics, custom slugs, QR codes, and more.
-                    Placeholder hero for the URLShortener project.
-                </p>
+                <!-- Success -->
+                <div
+                    v-if="shortUrl"
+                    class="mt-8 rounded-lg border border-green-600/30 bg-green-50 p-4 text-left dark:border-green-500/30 dark:bg-green-950/30"
+                >
+                    <p class="text-sm font-medium text-green-700 dark:text-green-400">Your short URL is ready!</p>
+                    <div class="mt-2 flex items-center gap-2">
+                        <input
+                            :value="shortUrl"
+                            readonly
+                            class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#161615]"
+                        />
+                        <button
+                            type="button"
+                            class="shrink-0 cursor-pointer rounded-md border border-black bg-[#1b1b18] px-4 py-2 text-sm font-medium text-white dark:border-[#eeeeec] dark:bg-[#eeeeec] dark:text-[#1C1C1A]"
+                            @click="copy"
+                        >
+                            {{ copied ? 'Copied!' : 'Copy' }}
+                        </button>
+                    </div>
+                    <p class="mt-2 text-sm text-[#706f6c] dark:text-[#A1A09A]">
+                        <Link :href="route('register')" class="font-medium text-[#f53003] hover:underline dark:text-[#FF4433]">Sign up</Link>
+                        to get analytics, custom slugs, and more!
+                    </p>
+                </div>
 
-                <div class="mt-10 flex items-center justify-center gap-4">
-                    <Link
-                        :href="route('register')"
-                        class="inline-block rounded-md border border-black bg-[#1b1b18] px-6 py-2.5 text-sm font-medium text-white hover:bg-black dark:border-[#eeeeec] dark:bg-[#eeeeec] dark:text-[#1C1C1A] dark:hover:bg-white"
-                    >
-                        Get started
-                    </Link>
-                    <a
-                        href="https://laravel.com/docs"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="inline-block rounded-md border border-[#19140035] px-6 py-2.5 text-sm font-medium hover:border-[#1915014a] dark:border-[#3E3E3A] dark:hover:border-[#62605b]"
-                    >
-                        Learn more
-                    </a>
+                <!-- Simple form -->
+                <form @submit.prevent="submit" class="mt-6 flex flex-col gap-3 text-left">
+                    <div class="flex gap-2">
+                        <input
+                            id="original_url"
+                            v-model="form.original_url"
+                            type="url"
+                            required
+                            placeholder="https://example.com/very/long/link"
+                            autocomplete="off"
+                            @paste="onPaste"
+                            class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#161615]"
+                        />
+                        <button
+                            type="submit"
+                            :disabled="form.processing"
+                            class="shrink-0 rounded-md border border-black bg-[#1b1b18] px-5 py-2 text-sm font-medium text-white hover:bg-black disabled:opacity-60 dark:border-[#eeeeec] dark:bg-[#eeeeec] dark:text-[#1C1C1A]"
+                        >
+                            {{ form.processing ? 'Shortening…' : 'Shorten' }}
+                        </button>
+                    </div>
+                    <label class="flex items-center gap-2 text-sm text-[#706f6c] dark:text-[#A1A09A]">
+                        <input v-model="autoSubmit" type="checkbox" class="rounded" />
+                        Auto-submit when I paste a link
+                    </label>
+                    <p v-if="form.errors.original_url" class="text-sm text-red-600 dark:text-red-400">{{ form.errors.original_url }}</p>
+                </form>
+
+                <!-- Session-based recent links -->
+                <div v-if="guestLinks.length" class="mt-8 text-left">
+                    <h2 class="text-sm font-medium">Your recent links</h2>
+                    <ul class="mt-2 flex flex-col gap-1 text-sm">
+                        <li v-for="link in guestLinks" :key="link">
+                            <a :href="link" target="_blank" rel="noopener noreferrer" class="text-[#f53003] hover:underline dark:text-[#FF4433]">{{
+                                link
+                            }}</a>
+                        </li>
+                    </ul>
                 </div>
             </div>
         </main>
