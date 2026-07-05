@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\QrCodeController;
 use App\Http\Controllers\RedirectController;
 use App\Http\Controllers\SlugAvailabilityController;
@@ -26,6 +27,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('urls/{url}', [UrlController::class, 'update'])->name('urls.update');
     Route::delete('urls/{url}', [UrlController::class, 'destroy'])->name('urls.destroy');
     Route::patch('urls/{url}/toggle', [UrlController::class, 'toggle'])->name('urls.toggle');
+
+    // Per-link analytics (owner-only).
+    Route::get('urls/{url}/analytics', [AnalyticsController::class, 'show'])->name('urls.analytics');
 
     // QR codes (owner-only).
     Route::get('urls/{url}/qr', [QrCodeController::class, 'show'])->name('urls.qr');
