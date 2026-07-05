@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\QrCodeController;
 use App\Http\Controllers\RedirectController;
 use App\Http\Controllers\SlugAvailabilityController;
 use App\Http\Controllers\UrlController;
@@ -25,6 +26,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('urls/{url}', [UrlController::class, 'update'])->name('urls.update');
     Route::delete('urls/{url}', [UrlController::class, 'destroy'])->name('urls.destroy');
     Route::patch('urls/{url}/toggle', [UrlController::class, 'toggle'])->name('urls.toggle');
+
+    // QR codes (owner-only).
+    Route::get('urls/{url}/qr', [QrCodeController::class, 'show'])->name('urls.qr');
+    Route::get('urls/{url}/qr/download', [QrCodeController::class, 'download'])->name('urls.qr.download');
+    Route::post('urls/{url}/qr/logo', [QrCodeController::class, 'uploadLogo'])->name('urls.qr.logo.store');
+    Route::delete('urls/{url}/qr/logo', [QrCodeController::class, 'removeLogo'])->name('urls.qr.logo.destroy');
 });
 
 // Public, rate-limited slug availability check for the live form indicator.
