@@ -138,6 +138,56 @@ const destroy = (row: UrlRow) => {
         router.delete(route('urls.destroy', row.id), { preserveScroll: true });
     }
 };
+
+// ---- QR code modal ----------------------------------------------------------
+const qrRow = ref<UrlRow | null>(null);
+const qr = ref({ size: 300, color: '000000', bg: 'ffffff', format: 'svg', logo: false });
+const qrBust = ref(0); // bump to force the preview <img> to reload after logo changes
+
+const qrQuery = () => ({
+    url: qrRow.value!.id,
+    size: qr.value.size,
+    color: qr.value.color,
+    bg: qr.value.bg,
+    format: qr.value.format,
+    logo: qr.value.logo,
+    v: qrBust.value,
+});
+const qrSrc = () => route('urls.qr', qrQuery());
+const qrDownload = () => route('urls.qr.download', qrQuery());
+
+const openQr = (row: UrlRow) => {
+    qrRow.value = row;
+    qr.value = { size: 300, color: '000000', bg: 'ffffff', format: 'svg', logo: false };
+    qrBust.value++;
+};
+
+const uploadLogo = (event: Event) => {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file || !qrRow.value) return;
+    router.post(
+        route('urls.qr.logo.store', qrRow.value.id),
+        { logo: file },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                qr.value.logo = true;
+                qrBust.value++;
+            },
+        },
+    );
+};
+
+const removeLogo = () => {
+    if (!qrRow.value) return;
+    router.delete(route('urls.qr.logo.destroy', qrRow.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            qr.value.logo = false;
+            qrBust.value++;
+        },
+    });
+};
 </script>
 
 <template>
@@ -245,6 +295,13 @@ const destroy = (row: UrlRow) => {
                             @click="openEdit(row)"
                         >
                             Edit
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-md border border-[#19140035] px-3 py-1 hover:bg-black/5 dark:border-[#3E3E3A] dark:hover:bg-white/10"
+                            @click="openQr(row)"
+                        >
+                            QR
                         </button>
                         <button
                             type="button"
@@ -373,6 +430,66 @@ const destroy = (row: UrlRow) => {
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+
+        <!-- QR code modal -->
+        <div v-if="qrRow" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" @click.self="qrRow = null">
+            <div class="w-full max-w-md rounded-xl bg-white p-6 dark:bg-[#161615]">
+                <h2 class="text-lg font-semibold">QR code</h2>
+                <p class="mt-1 truncate text-sm text-[#706f6c] dark:text-[#A1A09A]">{{ qrRow.short_url }}</p>
+
+                <div class="mt-4 flex justify-center rounded-lg border border-[#19140020] p-4 dark:border-[#3E3E3A]">
+                    <img :src="qrSrc()" alt="QR code" class="h-48 w-48" />
+                </div>
+
+                <div class="mt-4 grid grid-cols-2 gap-3 text-sm">
+                    <label class="flex flex-col gap-1">
+                        Size: {{ qr.size }}px
+                        <input v-model.number="qr.size" type="range" min="100" max="1000" step="50" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        Format
+                        <select v-model="qr.format" class="rounded-md border border-[#19140035] px-2 py-1 dark:border-[#3E3E3A] dark:bg-[#0a0a0a]">
+                            <option value="svg">SVG</option>
+                            <option value="png">PNG</option>
+                        </select>
+                    </label>
+                    <label class="flex items-center gap-2">
+                        Foreground
+                        <input v-model="qr.color" type="color" @input="qr.color = qr.color.replace('#', '')" />
+                    </label>
+                    <label class="flex items-center gap-2">
+                        Background
+                        <input v-model="qr.bg" type="color" @input="qr.bg = qr.bg.replace('#', '')" />
+                    </label>
+                </div>
+
+                <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                    <label class="flex items-center gap-2">
+                        <input v-model="qr.logo" type="checkbox" class="rounded" />
+                        Center logo
+                    </label>
+                    <label class="cursor-pointer rounded-md border border-[#19140035] px-3 py-1 dark:border-[#3E3E3A]">
+                        Upload logo
+                        <input type="file" accept="image/png,image/jpeg,image/svg+xml" class="hidden" @change="uploadLogo" />
+                    </label>
+                    <button type="button" class="rounded-md border border-[#19140035] px-3 py-1 dark:border-[#3E3E3A]" @click="removeLogo">
+                        Remove logo
+                    </button>
+                </div>
+
+                <div class="mt-5 flex justify-end gap-2">
+                    <button type="button" class="rounded-md border border-[#19140035] px-4 py-2 text-sm dark:border-[#3E3E3A]" @click="qrRow = null">
+                        Close
+                    </button>
+                    <a
+                        :href="qrDownload()"
+                        class="rounded-md border border-black bg-[#1b1b18] px-4 py-2 text-sm font-medium text-white hover:bg-black dark:border-[#eeeeec] dark:bg-[#eeeeec] dark:text-[#1C1C1A] dark:hover:bg-white"
+                    >
+                        Download
+                    </a>
+                </div>
             </div>
         </div>
     </AppLayout>
