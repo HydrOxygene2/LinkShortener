@@ -22,6 +22,22 @@ class QrCodeTest extends TestCase
         $this->assertStringContainsString('<svg', $res->getContent());
     }
 
+    public function test_owner_gets_png_qr_when_gd_available(): void
+    {
+        if (! extension_loaded('gd')) {
+            $this->markTestSkipped('GD extension not available.');
+        }
+
+        $user = User::factory()->create();
+        $url = Url::factory()->for($user)->create();
+
+        $res = $this->actingAs($user)->get("/urls/{$url->id}/qr?format=png&color=112233&bg=ffeecc");
+        $res->assertOk();
+        $this->assertStringContainsString('image/png', $res->headers->get('content-type'));
+        // PNG magic bytes
+        $this->assertStringStartsWith("\x89PNG", $res->getContent());
+    }
+
     public function test_download_has_attachment_header(): void
     {
         $user = User::factory()->create();

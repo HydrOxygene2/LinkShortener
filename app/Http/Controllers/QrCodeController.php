@@ -114,14 +114,17 @@ class QrCodeController extends Controller
         $key = "qr:{$url->id}:{$params['size']}:{$params['format']}:{$params['color']}:{$params['bg']}:{$logoStamp}";
 
         try {
-            return Cache::remember($key, 3600, fn (): string => $this->qr->generate(
+            // Cache base64 so binary PNG survives the (utf8) database cache store.
+            $encoded = Cache::remember($key, 3600, fn (): string => base64_encode($this->qr->generate(
                 $url->short_url,
                 $params['size'],
                 $params['format'],
                 $params['color'],
                 $params['bg'],
                 $logoPath,
-            ));
+            )));
+
+            return base64_decode($encoded);
         } catch (QRCodeOutputException $e) {
             // PNG needs the GD extension; fail clearly instead of a 500.
             abort(422, 'PNG output requires the GD PHP extension. Use SVG instead.');
