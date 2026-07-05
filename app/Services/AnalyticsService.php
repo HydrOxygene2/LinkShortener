@@ -74,12 +74,22 @@ class AnalyticsService
      */
     public function clicksOverTime(Url $url, ?Carbon $start, ?Carbon $end, string $grouping): array
     {
-        $format = $grouping === 'hour' ? '%Y-%m-%d %H:00' : '%Y-%m-%d';
-
         return $this->clicks($url, $start, $end)
-            ->selectRaw("DATE_FORMAT(created_at, '{$format}') as date, COUNT(*) as clicks")
+            ->selectRaw($this->dateExpression($grouping, 'created_at').' as date, COUNT(*) as clicks')
             ->groupBy('date')->orderBy('date')
             ->get()->map(fn ($r) => ['date' => $r->date, 'clicks' => (int) $r->clicks])->all();
+    }
+
+    /**
+     * Driver-aware date-grouping SQL expression (MySQL in prod, SQLite in tests).
+     */
+    private function dateExpression(string $grouping, string $column): string
+    {
+        $pattern = $grouping === 'hour' ? '%Y-%m-%d %H:00' : '%Y-%m-%d';
+
+        return DB::connection()->getDriverName() === 'sqlite'
+            ? "strftime('{$pattern}', {$column})"
+            : "DATE_FORMAT({$column}, '{$pattern}')";
     }
 
     /**
@@ -189,10 +199,8 @@ class AnalyticsService
      */
     public function globalClicksOverTime(int $userId, ?Carbon $start, ?Carbon $end, string $grouping): array
     {
-        $format = $grouping === 'hour' ? '%Y-%m-%d %H:00' : '%Y-%m-%d';
-
         return $this->userClicks($userId, $start, $end)
-            ->selectRaw("DATE_FORMAT(clicks.created_at, '{$format}') as date, COUNT(*) as clicks")
+            ->selectRaw($this->dateExpression($grouping, 'clicks.created_at').' as date, COUNT(*) as clicks')
             ->groupBy('date')->orderBy('date')
             ->get()->map(fn ($r) => ['date' => $r->date, 'clicks' => (int) $r->clicks])->all();
     }
