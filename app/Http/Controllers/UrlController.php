@@ -69,11 +69,23 @@ class UrlController extends Controller
      */
     public function store(StoreUrlRequest $request, UrlShortenerService $shortener): RedirectResponse
     {
+        $user = $request->user();
+
         try {
-            $url = $shortener->create([
-                ...$request->validated(),
-                'user_id' => $request->user()->id,
-            ]);
+            if ($user) {
+                $url = $shortener->create([
+                    ...$request->validated(),
+                    'user_id' => $user->id,
+                ]);
+            } else {
+                // Guests: URL only, no user, auto-expiry, no advanced options.
+                $url = $shortener->create([
+                    'original_url' => $request->validated()['original_url'],
+                    'user_id' => null,
+                    'expires_at' => now()->addDays((int) config('shortener.guest.default_expiry_days', 30)),
+                ]);
+                $this->rememberGuestLink($request, $url->slug);
+            }
         } catch (InvalidArgumentException $e) {
             // Service-level checks (scheme, own-domain, reserved slug) surface
             // as inline validation errors rather than a 500.
@@ -86,6 +98,15 @@ class UrlController extends Controller
             'success' => 'Your short URL is ready!',
             'short_url' => $url->short_url,
         ]);
+    }
+
+    /**
+     * Keep a guest's recently created slugs in the session (most recent first).
+     */
+    private function rememberGuestLink(Request $request, string $slug): void
+    {
+        $history = array_values(array_unique(array_merge([$slug], $request->session()->get('guest_urls', []))));
+        $request->session()->put('guest_urls', array_slice($history, 0, (int) config('shortener.guest.session_history', 10)));
     }
 
     /**

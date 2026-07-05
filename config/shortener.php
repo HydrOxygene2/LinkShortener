@@ -76,4 +76,21 @@ return [
         'guest_creation' => ['max' => 5, 'minutes' => 60],     // per IP (issue #17)
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Guest Shortening
+    |--------------------------------------------------------------------------
+    |
+    | Unauthenticated visitors may shorten URLs with limited features: no custom
+    | slug/title/password, and an automatic expiry. Their recent links are kept
+    | in the session as a convenience (they cannot manage them).
+    |
+    */
+
+    'guest' => [
+        'enabled' => env('GUEST_SHORTENING_ENABLED', true),
+        'default_expiry_days' => 30,
+        'session_history' => 10,
+    ],
+
 ];

@@ -5,11 +5,19 @@ use App\Http\Controllers\QrCodeController;
 use App\Http\Controllers\RedirectController;
 use App\Http\Controllers\SlugAvailabilityController;
 use App\Http\Controllers\UrlController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::get('/', function () {
-    return Inertia::render('Home');
+Route::get('/', function (Request $request) {
+    // Guests see their recent session-created links; authenticated users don't.
+    $guestLinks = $request->user()
+        ? []
+        : collect($request->session()->get('guest_urls', []))
+            ->map(fn (string $slug) => rtrim((string) config('app.url'), '/').'/'.$slug)
+            ->values();
+
+    return Inertia::render('Home', ['guestLinks' => $guestLinks]);
 })->name('home');
 
 // The "My Links" dashboard: the authenticated user's links.
@@ -22,9 +30,9 @@ Route::get('analytics', [AnalyticsController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('analytics');
 
-// Create a shortened URL (guest shortening comes in a later issue).
+// Create a shortened URL. Guests allowed (throttled per IP); auth users per user.
 Route::post('urls', [UrlController::class, 'store'])
-    ->middleware(['auth', 'throttle:url-creation'])
+    ->middleware('throttle:url-creation')
     ->name('urls.store');
 
 // Manage an existing link (owner-only, enforced by UrlPolicy).

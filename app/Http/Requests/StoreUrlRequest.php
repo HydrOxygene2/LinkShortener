@@ -10,24 +10,30 @@ use Illuminate\Foundation\Http\FormRequest;
 class StoreUrlRequest extends FormRequest
 {
     /**
-     * Determine if the user is authorized to make this request.
-     *
-     * Authorization is handled by the `auth` middleware on the route.
+     * Authenticated users may always shorten; guests only when guest
+     * shortening is enabled.
      */
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        return $this->user() !== null || (bool) config('shortener.guest.enabled', true);
     }
 
     /**
-     * Get the validation rules that apply to the request.
+     * Guests only submit the URL; authenticated users get the advanced fields.
      *
      * @return array<string, ValidationRule|array<mixed>|string|Closure>
      */
     public function rules(): array
     {
-        return [
+        $rules = [
             'original_url' => ['required', 'url:http,https', 'max:2048'],
+        ];
+
+        if ($this->user() === null) {
+            return $rules;
+        }
+
+        return array_merge($rules, [
             'custom_slug' => [
                 'nullable',
                 'string',
@@ -46,7 +52,7 @@ class StoreUrlRequest extends FormRequest
             'title' => ['nullable', 'string', 'max:255'],
             'expires_at' => ['nullable', 'date', 'after:now'],
             'password' => ['nullable', 'string', 'min:4'],
-        ];
+        ]);
     }
 
     /**
