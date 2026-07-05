@@ -29,8 +29,11 @@ class UrlController extends Controller
      */
     public function index(Request $request): Response
     {
-        $search = trim((string) $request->query('search', ''));
-        $sort = array_key_exists($request->query('sort'), self::SORTS) ? $request->query('sort') : 'newest';
+        $searchParam = $request->query('search');
+        $search = is_string($searchParam) ? trim($searchParam) : '';
+
+        $sortParam = $request->query('sort');
+        $sort = is_string($sortParam) && array_key_exists($sortParam, self::SORTS) ? $sortParam : 'newest';
         [$column, $direction] = self::SORTS[$sort];
 
         $urls = Url::belongingTo($request->user())

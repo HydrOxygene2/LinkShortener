@@ -60,6 +60,13 @@ class RedirectController extends Controller
 
         $url = Url::where('slug', $slug)->where('is_active', true)->firstOrFail();
 
+        // Re-check expiry in case the link expired while the prompt was open.
+        if ($url->isExpired()) {
+            return Inertia::render('Errors/LinkExpired', [
+                'expiredAt' => $url->expires_at->diffForHumans(),
+            ])->toResponse($request)->setStatusCode(410);
+        }
+
         if (! $url->password || ! Hash::check($request->input('password'), $url->password)) {
             Log::info('Failed password attempt for protected link', ['slug' => $slug, 'ip' => $request->ip()]);
 
