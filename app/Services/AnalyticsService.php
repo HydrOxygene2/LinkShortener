@@ -147,6 +147,122 @@ class AnalyticsService
         ])->all();
     }
 
+    // ---- Global (all of a user's links) ------------------------------------
+
+    /**
+     * Base clicks query across all of a user's links within a window.
+     */
+    private function userClicks(int $userId, ?Carbon $start, ?Carbon $end): Builder
+    {
+        return DB::table('clicks')
+            ->join('urls', 'clicks.url_id', '=', 'urls.id')
+            ->where('urls.user_id', $userId)
+            ->when($start, fn ($q) => $q->where('clicks.created_at', '>=', $start))
+            ->when($end, fn ($q) => $q->where('clicks.created_at', '<=', $end));
+    }
+
+    /**
+     * @return array{total_links:int, total_clicks:int, unique_visitors:int, avg_per_link:float, best_link:?array{slug:string, clicks:int}}
+     */
+    public function globalSummary(int $userId, ?Carbon $start, ?Carbon $end): array
+    {
+        $totalLinks = DB::table('urls')->where('user_id', $userId)
+            ->when($start, fn ($q) => $q->where('created_at', '>=', $start))
+            ->when($end, fn ($q) => $q->where('created_at', '<=', $end))
+            ->count();
+
+        $totalClicks = (clone $this->userClicks($userId, $start, $end))->count();
+        $unique = (clone $this->userClicks($userId, $start, $end))->distinct('clicks.ip_address')->count('clicks.ip_address');
+        $best = $this->topLinks($userId, $start, $end, 1)[0] ?? null;
+
+        return [
+            'total_links' => $totalLinks,
+            'total_clicks' => $totalClicks,
+            'unique_visitors' => $unique,
+            'avg_per_link' => $totalLinks ? round($totalClicks / $totalLinks, 1) : 0.0,
+            'best_link' => $best ? ['slug' => $best['slug'], 'clicks' => $best['clicks']] : null,
+        ];
+    }
+
+    /**
+     * @return list<array{date:string, clicks:int}>
+     */
+    public function globalClicksOverTime(int $userId, ?Carbon $start, ?Carbon $end, string $grouping): array
+    {
+        $format = $grouping === 'hour' ? '%Y-%m-%d %H:00' : '%Y-%m-%d';
+
+        return $this->userClicks($userId, $start, $end)
+            ->selectRaw("DATE_FORMAT(clicks.created_at, '{$format}') as date, COUNT(*) as clicks")
+            ->groupBy('date')->orderBy('date')
+            ->get()->map(fn ($r) => ['date' => $r->date, 'clicks' => (int) $r->clicks])->all();
+    }
+
+    /**
+     * Top links by clicks in the window.
+     *
+     * @return list<array{id:int, slug:string, title:?string, original_url:string, clicks:int}>
+     */
+    public function topLinks(int $userId, ?Carbon $start, ?Carbon $end, int $limit = 10): array
+    {
+        return $this->userClicks($userId, $start, $end)
+            ->selectRaw('urls.id, urls.slug, urls.title, urls.original_url, COUNT(*) as clicks')
+            ->groupBy('urls.id', 'urls.slug', 'urls.title', 'urls.original_url')
+            ->orderByDesc('clicks')->limit($limit)
+            ->get()->map(fn ($r) => [
+                'id' => (int) $r->id,
+                'slug' => $r->slug,
+                'title' => $r->title,
+                'original_url' => $r->original_url,
+                'clicks' => (int) $r->clicks,
+            ])->all();
+    }
+
+    /**
+     * Most recent clicks across all links.
+     *
+     * @return list<array{slug:string, title:?string, country:?string, browser:?string, device_type:?string, referrer_domain:?string, created_at:string}>
+     */
+    public function recentClicks(int $userId, int $limit = 20): array
+    {
+        return DB::table('clicks')
+            ->join('urls', 'clicks.url_id', '=', 'urls.id')
+            ->where('urls.user_id', $userId)
+            ->orderByDesc('clicks.created_at')->limit($limit)
+            ->get(['urls.slug', 'urls.title', 'clicks.country', 'clicks.browser', 'clicks.device_type', 'clicks.referrer_domain', 'clicks.created_at'])
+            ->map(fn ($r) => [
+                'slug' => $r->slug,
+                'title' => $r->title,
+                'country' => $r->country,
+                'browser' => $r->browser,
+                'device_type' => $r->device_type,
+                'referrer_domain' => $r->referrer_domain,
+                'created_at' => $r->created_at,
+            ])->all();
+    }
+
+    /**
+     * @return list<array{domain:string, clicks:int}>
+     */
+    public function globalReferrers(int $userId, ?Carbon $start, ?Carbon $end, int $limit = 10): array
+    {
+        return $this->userClicks($userId, $start, $end)
+            ->selectRaw("COALESCE(NULLIF(clicks.referrer_domain, ''), 'Direct') as domain, COUNT(*) as clicks")
+            ->groupBy('domain')->orderByDesc('clicks')->limit($limit)
+            ->get()->map(fn ($r) => ['domain' => $r->domain, 'clicks' => (int) $r->clicks])->all();
+    }
+
+    /**
+     * @return list<array{country:string, name:string, clicks:int}>
+     */
+    public function globalCountries(int $userId, ?Carbon $start, ?Carbon $end, int $limit = 10): array
+    {
+        return $this->userClicks($userId, $start, $end)
+            ->whereNotNull('clicks.country')
+            ->selectRaw('clicks.country as country, COUNT(*) as clicks')
+            ->groupBy('country')->orderByDesc('clicks')->limit($limit)
+            ->get()->map(fn ($r) => ['country' => $r->country, 'name' => $this->countryName($r->country), 'clicks' => (int) $r->clicks])->all();
+    }
+
     private function lifespanDays(Url $url): int
     {
         return (int) $url->created_at->diffInDays(now()) + 1;
