@@ -27,10 +27,12 @@ class Click extends Model
         'ip_address',
         'user_agent',
         'referrer',
+        'referrer_domain',
         'browser',
         'browser_version',
         'os',
         'device_type',
+        'is_bot',
         'country',
         'city',
         'created_at',
@@ -45,6 +47,7 @@ class Click extends Model
     {
         return [
             'created_at' => 'datetime',
+            'is_bot' => 'boolean',
         ];
     }
 

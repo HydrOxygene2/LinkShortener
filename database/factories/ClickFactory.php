@@ -20,16 +20,19 @@ class ClickFactory extends Factory
     {
         $browser = fake()->randomElement(['Chrome', 'Firefox', 'Safari', 'Edge', 'Opera']);
         $os = fake()->randomElement(['Windows', 'macOS', 'Linux', 'Android', 'iOS']);
+        $referrer = fake()->optional()->url();
 
         return [
             'url_id' => Url::factory(),
             'ip_address' => fake()->boolean(80) ? fake()->ipv4() : fake()->ipv6(),
             'user_agent' => fake()->userAgent(),
-            'referrer' => fake()->optional()->url(),
+            'referrer' => $referrer,
+            'referrer_domain' => $referrer ? parse_url($referrer, PHP_URL_HOST) : null,
             'browser' => $browser,
             'browser_version' => fake()->numberBetween(80, 130).'.0',
             'os' => $os,
             'device_type' => fake()->randomElement(['desktop', 'mobile', 'tablet', 'bot']),
+            'is_bot' => fake()->boolean(5),
             'country' => fake()->countryCode(),
             'city' => fake()->city(),
             'created_at' => fake()->dateTimeBetween('-3 months', 'now'),

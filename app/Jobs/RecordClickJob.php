@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Click;
+use App\Services\ReferrerParser;
 use App\Services\UserAgentParserService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -11,8 +12,7 @@ use Illuminate\Foundation\Queue\Queueable;
  * Records a single click for a shortened URL, off the request path.
  *
  * Dispatched (not run inline) by the redirect handler so the visitor's
- * redirect stays fast. Issue #7 will enrich this with referrer analysis and
- * bot flagging; issue #8 will chain geolocation.
+ * redirect stays fast. Issue #8 will chain geolocation after this.
  */
 class RecordClickJob implements ShouldQueue
 {
@@ -26,22 +26,60 @@ class RecordClickJob implements ShouldQueue
     ) {}
 
     /**
-     * Execute the job: parse the user agent and persist the click.
+     * Execute the job: parse the user agent + referrer and persist the click.
      */
-    public function handle(UserAgentParserService $parser): void
+    public function handle(UserAgentParserService $parser, ReferrerParser $referrers): void
     {
         $parsed = $parser->parse($this->userAgent);
 
         Click::create([
             'url_id' => $this->urlId,
-            'ip_address' => $this->ipAddress,
+            'ip_address' => $this->resolveIp(),
             'user_agent' => $this->userAgent,
             'referrer' => $this->referrer,
+            'referrer_domain' => $referrers->domain($this->referrer),
             'browser' => $parsed['browser'],
             'browser_version' => $parsed['browser_version'],
             'os' => $parsed['os'],
             'device_type' => $parsed['device_type'],
+            'is_bot' => $parser->isBot($this->userAgent),
             // country/city are filled by the geolocation job (issue #8).
         ]);
+    }
+
+    /**
+     * Return the IP to store, anonymized when privacy config requires it.
+     */
+    private function resolveIp(): ?string
+    {
+        if ($this->ipAddress === null || ! config('shortener.privacy.anonymize_ip')) {
+            return $this->ipAddress;
+        }
+
+        return $this->anonymize($this->ipAddress);
+    }
+
+    /**
+     * Zero out the last octet (IPv4) or trailing segments (IPv6) so a click
+     * can't be tied back to a single address.
+     */
+    private function anonymize(string $ip): string
+    {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            $parts = explode('.', $ip);
+            $parts[3] = '0';
+
+            return implode('.', $parts);
+        }
+
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+            $parts = explode(':', $ip);
+            // Keep the first 4 hextets (network), zero the rest.
+            $kept = array_slice($parts, 0, 4);
+
+            return implode(':', array_pad($kept, 4, '0')).'::';
+        }
+
+        return $ip;
     }
 }
