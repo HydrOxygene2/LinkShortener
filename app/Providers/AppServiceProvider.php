@@ -26,5 +26,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('password-verify', function (Request $request) {
             return Limit::perMinute(5)->by($request->route('slug').'|'.$request->ip());
         });
+
+        // Authenticated API: 60 per minute per user (issue #15).
+        RateLimiter::for('api', function (Request $request) {
+            return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
+        });
     }
 }

@@ -48,6 +48,7 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => $request->session()->get('success'),
                 'short_url' => $request->session()->get('short_url'),
+                'token' => $request->session()->get('token'),
             ],
         ]);
     }
