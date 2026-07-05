@@ -36,6 +36,12 @@ Route::get('api/slugs/{slug}/available', SlugAvailabilityController::class)
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';
 
+// Verify a password-protected link (rate limited per slug+IP).
+Route::post('/{slug}/verify', [RedirectController::class, 'verifyPassword'])
+    ->where('slug', '[a-zA-Z0-9-]+')
+    ->middleware('throttle:password-verify')
+    ->name('redirect.verify');
+
 // Public slug redirect. MUST stay the LAST route so it never shadows real
 // application paths; the constraint limits it to single-segment slugs.
 Route::get('/{slug}', [RedirectController::class, 'handle'])
