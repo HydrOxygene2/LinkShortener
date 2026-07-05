@@ -1,39 +1,336 @@
 <script setup lang="ts">
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
-import { Head } from '@inertiajs/vue3';
-import PlaceholderPattern from '../components/PlaceholderPattern.vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { ref, watch } from 'vue';
 
-const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'Dashboard',
-        href: '/dashboard',
-    },
-];
+interface UrlRow {
+    id: number;
+    slug: string;
+    short_url: string;
+    original_url: string;
+    title: string | null;
+    click_count: number;
+    is_active: boolean;
+    has_password: boolean;
+    expires_at: string | null;
+    max_clicks: number | null;
+    created_at: string;
+}
 
-defineProps<{
-    name?: string;
+interface Paginator {
+    data: UrlRow[];
+    links: { url: string | null; label: string; active: boolean }[];
+    from: number | null;
+    to: number | null;
+    total: number;
+}
+
+const props = defineProps<{
+    urls: Paginator;
+    filters: { search: string; sort: string };
 }>();
+
+const breadcrumbs: BreadcrumbItem[] = [{ title: 'My Links', href: '/dashboard' }];
+
+// ---- Search & sort (server-driven, debounced) -------------------------------
+const search = ref(props.filters.search);
+const sort = ref(props.filters.sort);
+let searchTimer: number | undefined;
+
+const reload = () => {
+    router.get(route('dashboard'), { search: search.value, sort: sort.value }, { preserveState: true, preserveScroll: true, replace: true });
+};
+
+watch(search, () => {
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(reload, 300);
+});
+watch(sort, reload);
+
+// ---- Copy to clipboard ------------------------------------------------------
+const copiedId = ref<number | null>(null);
+const copy = async (row: UrlRow) => {
+    await navigator.clipboard.writeText(row.short_url);
+    copiedId.value = row.id;
+    window.setTimeout(() => (copiedId.value = null), 1500);
+};
+
+// ---- Status helpers ---------------------------------------------------------
+const isExpired = (row: UrlRow) => row.expires_at !== null && new Date(row.expires_at) < new Date();
+
+const relative = (iso: string) => {
+    const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+    const units: [number, string][] = [
+        [60, 'second'],
+        [60, 'minute'],
+        [24, 'hour'],
+        [30, 'day'],
+        [12, 'month'],
+        [Number.POSITIVE_INFINITY, 'year'],
+    ];
+    let value = diff;
+    for (const [size, name] of units) {
+        if (value < size) {
+            const v = Math.floor(value);
+            return `${v} ${name}${v === 1 ? '' : 's'} ago`;
+        }
+        value /= size;
+    }
+    return '';
+};
+
+// ---- Edit modal -------------------------------------------------------------
+const editing = ref<UrlRow | null>(null);
+const editForm = useForm({
+    title: '' as string | null,
+    expires_at: '' as string,
+    password: '',
+    is_active: true,
+    max_clicks: null as number | null,
+});
+
+const toLocalInput = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16) : '');
+
+const openEdit = (row: UrlRow) => {
+    editing.value = row;
+    editForm.clearErrors();
+    editForm.title = row.title ?? '';
+    editForm.expires_at = toLocalInput(row.expires_at);
+    editForm.password = '';
+    editForm.is_active = row.is_active;
+    editForm.max_clicks = row.max_clicks;
+};
+
+const submitEdit = () => {
+    if (!editing.value) return;
+    editForm.put(route('urls.update', editing.value.id), {
+        preserveScroll: true,
+        onSuccess: () => (editing.value = null),
+    });
+};
+
+// ---- Toggle & delete --------------------------------------------------------
+const toggle = (row: UrlRow) => router.patch(route('urls.toggle', row.id), {}, { preserveScroll: true });
+
+const destroy = (row: UrlRow) => {
+    if (window.confirm('Are you sure? This will permanently delete the link and all its analytics data.')) {
+        router.delete(route('urls.destroy', row.id), { preserveScroll: true });
+    }
+};
 </script>
 
 <template>
-    <Head title="Dashboard" />
+    <Head title="My Links" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
-            <div class="grid auto-rows-min gap-4 md:grid-cols-3">
-                <div class="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                    <PlaceholderPattern />
-                </div>
-                <div class="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                    <PlaceholderPattern />
-                </div>
-                <div class="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                    <PlaceholderPattern />
+        <div class="flex h-full flex-1 flex-col gap-4 p-4">
+            <!-- Header: title + create + search + sort -->
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <h1 class="text-2xl font-semibold">My Links</h1>
+                <div class="flex items-center gap-2">
+                    <input
+                        v-model="search"
+                        type="search"
+                        placeholder="Search links…"
+                        class="rounded-md border border-[#19140035] bg-white px-3 py-1.5 text-sm dark:border-[#3E3E3A] dark:bg-[#161615]"
+                    />
+                    <select
+                        v-model="sort"
+                        class="rounded-md border border-[#19140035] bg-white px-3 py-1.5 text-sm dark:border-[#3E3E3A] dark:bg-[#161615]"
+                    >
+                        <option value="newest">Newest</option>
+                        <option value="oldest">Oldest</option>
+                        <option value="most_clicks">Most clicks</option>
+                        <option value="least_clicks">Least clicks</option>
+                    </select>
+                    <Link
+                        :href="route('home')"
+                        class="rounded-md border border-black bg-[#1b1b18] px-4 py-1.5 text-sm font-medium text-white hover:bg-black dark:border-[#eeeeec] dark:bg-[#eeeeec] dark:text-[#1C1C1A] dark:hover:bg-white"
+                    >
+                        + New link
+                    </Link>
                 </div>
             </div>
-            <div class="relative min-h-[100vh] flex-1 rounded-xl border border-sidebar-border/70 dark:border-sidebar-border md:min-h-min">
-                <PlaceholderPattern />
+
+            <!-- Empty state -->
+            <div
+                v-if="urls.data.length === 0"
+                class="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[#19140035] p-12 text-center dark:border-[#3E3E3A]"
+            >
+                <p class="text-lg font-medium">No links yet</p>
+                <p class="mt-1 text-sm text-[#706f6c] dark:text-[#A1A09A]">Create your first short link!</p>
+                <Link
+                    :href="route('home')"
+                    class="mt-4 rounded-md border border-black bg-[#1b1b18] px-5 py-2 text-sm font-medium text-white hover:bg-black dark:border-[#eeeeec] dark:bg-[#eeeeec] dark:text-[#1C1C1A] dark:hover:bg-white"
+                >
+                    Create a link
+                </Link>
+            </div>
+
+            <!-- Links list -->
+            <div v-else class="flex flex-col gap-3">
+                <div
+                    v-for="row in urls.data"
+                    :key="row.id"
+                    class="flex flex-col gap-2 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border sm:flex-row sm:items-center sm:justify-between"
+                >
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <a
+                                :href="row.short_url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="font-medium text-[#f53003] hover:underline dark:text-[#FF4433]"
+                            >
+                                {{ row.short_url }}
+                            </a>
+                            <button type="button" class="text-xs text-[#706f6c] hover:underline dark:text-[#A1A09A]" @click="copy(row)">
+                                {{ copiedId === row.id ? 'Copied!' : 'Copy' }}
+                            </button>
+                            <!-- Status badges -->
+                            <span
+                                v-if="!row.is_active"
+                                class="rounded-full bg-gray-200 px-2 py-0.5 text-xs text-gray-700 dark:bg-gray-700 dark:text-gray-200"
+                                >Inactive</span
+                            >
+                            <span
+                                v-if="isExpired(row)"
+                                class="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700 dark:bg-red-950 dark:text-red-300"
+                                >Expired</span
+                            >
+                            <span
+                                v-if="row.has_password"
+                                class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+                                >🔒 Protected</span
+                            >
+                        </div>
+                        <p v-if="row.title" class="truncate text-sm font-medium">{{ row.title }}</p>
+                        <p class="truncate text-sm text-[#706f6c] dark:text-[#A1A09A]" :title="row.original_url">{{ row.original_url }}</p>
+                        <p class="mt-1 text-xs text-[#706f6c] dark:text-[#A1A09A]">
+                            {{ row.click_count }} click{{ row.click_count === 1 ? '' : 's' }} · created {{ relative(row.created_at) }}
+                        </p>
+                    </div>
+
+                    <!-- Actions -->
+                    <div class="flex shrink-0 items-center gap-2 text-sm">
+                        <button
+                            type="button"
+                            class="rounded-md border border-[#19140035] px-3 py-1 hover:bg-black/5 dark:border-[#3E3E3A] dark:hover:bg-white/10"
+                            @click="openEdit(row)"
+                        >
+                            Edit
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-md border border-[#19140035] px-3 py-1 hover:bg-black/5 dark:border-[#3E3E3A] dark:hover:bg-white/10"
+                            @click="toggle(row)"
+                        >
+                            {{ row.is_active ? 'Deactivate' : 'Activate' }}
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-md border border-red-300 px-3 py-1 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
+                            @click="destroy(row)"
+                        >
+                            Delete
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Pagination -->
+                <div class="mt-2 flex items-center justify-between text-sm text-[#706f6c] dark:text-[#A1A09A]">
+                    <span>Showing {{ urls.from ?? 0 }}–{{ urls.to ?? 0 }} of {{ urls.total }} links</span>
+                    <div class="flex gap-1">
+                        <template v-for="(link, i) in urls.links" :key="i">
+                            <Link
+                                v-if="link.url"
+                                :href="link.url"
+                                preserve-scroll
+                                class="rounded-md border border-[#19140035] px-3 py-1 dark:border-[#3E3E3A]"
+                                :class="
+                                    link.active
+                                        ? 'bg-[#1b1b18] text-white dark:bg-[#eeeeec] dark:text-[#1C1C1A]'
+                                        : 'hover:bg-black/5 dark:hover:bg-white/10'
+                                "
+                            >
+                                <span v-html="link.label" />
+                            </Link>
+                            <span v-else class="rounded-md px-3 py-1 opacity-40" v-html="link.label" />
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Edit modal -->
+        <div v-if="editing" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" @click.self="editing = null">
+            <div class="w-full max-w-md rounded-xl bg-white p-6 dark:bg-[#161615]">
+                <h2 class="text-lg font-semibold">Edit link</h2>
+                <p class="mt-1 truncate text-sm text-[#706f6c] dark:text-[#A1A09A]">{{ editing.short_url }}</p>
+
+                <form class="mt-4 flex flex-col gap-3" @submit.prevent="submitEdit">
+                    <div>
+                        <label class="mb-1 block text-sm font-medium">Title</label>
+                        <input
+                            v-model="editForm.title"
+                            type="text"
+                            class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#0a0a0a]"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-sm font-medium">Expires at</label>
+                        <input
+                            v-model="editForm.expires_at"
+                            type="datetime-local"
+                            class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#0a0a0a]"
+                        />
+                        <p v-if="editForm.errors.expires_at" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ editForm.errors.expires_at }}</p>
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-sm font-medium">Password</label>
+                        <input
+                            v-model="editForm.password"
+                            type="password"
+                            placeholder="Leave blank to keep unchanged"
+                            autocomplete="new-password"
+                            class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#0a0a0a]"
+                        />
+                        <p v-if="editForm.errors.password" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ editForm.errors.password }}</p>
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-sm font-medium">Max clicks</label>
+                        <input
+                            v-model="editForm.max_clicks"
+                            type="number"
+                            min="1"
+                            placeholder="Unlimited"
+                            class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#0a0a0a]"
+                        />
+                        <p v-if="editForm.errors.max_clicks" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ editForm.errors.max_clicks }}</p>
+                    </div>
+                    <label class="flex items-center gap-2 text-sm">
+                        <input v-model="editForm.is_active" type="checkbox" class="rounded" />
+                        Active
+                    </label>
+
+                    <div class="mt-2 flex justify-end gap-2">
+                        <button
+                            type="button"
+                            class="rounded-md border border-[#19140035] px-4 py-2 text-sm dark:border-[#3E3E3A]"
+                            @click="editing = null"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            :disabled="editForm.processing"
+                            class="rounded-md border border-black bg-[#1b1b18] px-4 py-2 text-sm font-medium text-white hover:bg-black disabled:opacity-60 dark:border-[#eeeeec] dark:bg-[#eeeeec] dark:text-[#1C1C1A] dark:hover:bg-white"
+                        >
+                            Save
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </AppLayout>
