@@ -17,6 +17,11 @@ Route::get('dashboard', [UrlController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
 
+// Global analytics overview across all the user's links.
+Route::get('analytics', [AnalyticsController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('analytics');
+
 // Create a shortened URL (guest shortening comes in a later issue).
 Route::post('urls', [UrlController::class, 'store'])
     ->middleware('auth')

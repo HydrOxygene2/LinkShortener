@@ -21,7 +21,8 @@ withDefaults(defineProps<Props>(), {
             <div class="flex items-center gap-4 text-sm">
                 <template v-if="$page.props.auth.user">
                     <span class="text-[#706f6c] dark:text-[#A1A09A]">{{ $page.props.auth.user.name }}</span>
-                    <Link :href="route('dashboard')" class="text-[#1b1b18] hover:underline dark:text-[#EDEDEC]"> Dashboard </Link>
+                    <Link :href="route('dashboard')" class="text-[#1b1b18] hover:underline dark:text-[#EDEDEC]"> My Links </Link>
+                    <Link :href="route('analytics')" class="text-[#1b1b18] hover:underline dark:text-[#EDEDEC]"> Analytics </Link>
                     <Link method="post" :href="route('logout')" as="button" class="cursor-pointer text-[#1b1b18] hover:underline dark:text-[#EDEDEC]">
                         Log out
                     </Link>
