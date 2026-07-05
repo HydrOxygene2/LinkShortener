@@ -82,8 +82,11 @@ class UserAgentParserService
         };
     }
 
-    private function isBot(string $ua): bool
+    /**
+     * Whether the user agent looks like a bot/crawler.
+     */
+    public function isBot(?string $userAgent): bool
     {
-        return (bool) preg_match('/bot|crawl|spider|slurp|bing|google|facebookexternalhit|duckduck/i', $ua);
+        return (bool) preg_match('/bot|crawl|spider|slurp|bing|google|facebookexternalhit|duckduck/i', $userAgent ?? '');
     }
 }
