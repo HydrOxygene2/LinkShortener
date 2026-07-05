@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SharedData } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const page = usePage<SharedData>();
 
@@ -17,6 +17,53 @@ const form = useForm({
 const showAdvanced = ref(false);
 const autoSubmit = ref(false);
 const copied = ref(false);
+
+// ---- Live custom-slug preview & availability check --------------------------
+// Same format the server enforces: letters/numbers/hyphens, must start & end
+// with an alphanumeric character.
+const SLUG_REGEX = /^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$/;
+
+type SlugStatus = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'reserved';
+const slugStatus = ref<SlugStatus>('idle');
+let slugTimer: number | undefined;
+
+// Full short URL as it would look, updated live as the user types.
+const slugPreview = computed(() => `${window.location.origin}/${form.custom_slug || '{slug}'}`);
+
+watch(
+    () => form.custom_slug,
+    (value) => {
+        window.clearTimeout(slugTimer);
+        const slug = value.trim();
+
+        if (slug === '') {
+            slugStatus.value = 'idle';
+            return;
+        }
+        if (slug.length < 3 || slug.length > 20 || !SLUG_REGEX.test(slug)) {
+            slugStatus.value = 'invalid';
+            return;
+        }
+
+        slugStatus.value = 'checking';
+        // Debounce the network call while the user is still typing.
+        slugTimer = window.setTimeout(async () => {
+            try {
+                const res = await fetch(route('slugs.available', { slug }), {
+                    headers: { Accept: 'application/json' },
+                });
+                const data: { available: boolean; reason: string | null } = await res.json();
+                // Ignore stale responses if the input changed meanwhile.
+                if (form.custom_slug.trim() !== slug) {
+                    return;
+                }
+                slugStatus.value = data.available ? 'available' : data.reason === 'reserved' ? 'reserved' : 'taken';
+            } catch {
+                slugStatus.value = 'idle';
+            }
+        }, 400);
+    },
+);
 
 // The freshly created short URL is flashed back after a successful submit.
 const shortUrl = computed<string | null>(() => page.props.flash?.short_url ?? null);
@@ -176,15 +223,43 @@ const copy = async () => {
                     <div v-show="showAdvanced" class="flex flex-col gap-4 rounded-lg border border-[#19140020] p-4 dark:border-[#3E3E3A]">
                         <div>
                             <label for="custom_slug" class="mb-1 block text-sm font-medium">Custom slug</label>
-                            <input
-                                id="custom_slug"
-                                v-model="form.custom_slug"
-                                type="text"
-                                placeholder="my-link"
-                                class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 text-sm dark:border-[#3E3E3A] dark:bg-[#161615]"
-                            />
+                            <div class="relative">
+                                <input
+                                    id="custom_slug"
+                                    v-model="form.custom_slug"
+                                    type="text"
+                                    placeholder="my-link"
+                                    autocapitalize="off"
+                                    autocomplete="off"
+                                    spellcheck="false"
+                                    class="w-full rounded-md border border-[#19140035] bg-white px-3 py-2 pr-10 text-sm dark:border-[#3E3E3A] dark:bg-[#161615]"
+                                />
+                                <!-- Availability indicator -->
+                                <span class="absolute inset-y-0 right-3 flex items-center text-sm">
+                                    <span v-if="slugStatus === 'checking'" class="text-[#706f6c] dark:text-[#A1A09A]">…</span>
+                                    <span v-else-if="slugStatus === 'available'" class="font-bold text-green-600 dark:text-green-400">✓</span>
+                                    <span
+                                        v-else-if="slugStatus === 'taken' || slugStatus === 'reserved' || slugStatus === 'invalid'"
+                                        class="font-bold text-red-600 dark:text-red-400"
+                                        >✕</span
+                                    >
+                                </span>
+                            </div>
+
+                            <!-- Live preview of the resulting short URL -->
+                            <p class="mt-1 text-xs text-[#706f6c] dark:text-[#A1A09A]">{{ slugPreview }}</p>
+
+                            <!-- Live status / server error -->
                             <p v-if="form.errors.custom_slug" class="mt-1 text-sm text-red-600 dark:text-red-400">
                                 {{ form.errors.custom_slug }}
+                            </p>
+                            <p v-else-if="slugStatus === 'available'" class="mt-1 text-sm text-green-600 dark:text-green-400">
+                                This slug is available.
+                            </p>
+                            <p v-else-if="slugStatus === 'taken'" class="mt-1 text-sm text-red-600 dark:text-red-400">This slug is already taken.</p>
+                            <p v-else-if="slugStatus === 'reserved'" class="mt-1 text-sm text-red-600 dark:text-red-400">This slug is reserved.</p>
+                            <p v-else-if="slugStatus === 'invalid'" class="mt-1 text-sm text-red-600 dark:text-red-400">
+                                3–20 chars: letters, numbers and hyphens, starting and ending with a letter or number.
                             </p>
                         </div>
 

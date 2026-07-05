@@ -3,9 +3,9 @@
 namespace App\Http\Requests;
 
 use App\Services\UrlShortenerService;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreUrlRequest extends FormRequest
 {
@@ -22,7 +22,7 @@ class StoreUrlRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string|Closure>
      */
     public function rules(): array
     {
@@ -31,11 +31,17 @@ class StoreUrlRequest extends FormRequest
             'custom_slug' => [
                 'nullable',
                 'string',
-                'alpha_dash',
                 'min:3',
                 'max:20',
+                // Letters, numbers and hyphens only; must start and end with an
+                // alphanumeric character (no leading/trailing hyphen, no underscores).
+                'regex:/^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$/',
                 'unique:urls,slug',
-                Rule::notIn(UrlShortenerService::RESERVED_SLUGS),
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (app(UrlShortenerService::class)->isSlugReserved((string) $value)) {
+                        $fail('This slug is reserved.');
+                    }
+                },
             ],
             'title' => ['nullable', 'string', 'max:255'],
             'expires_at' => ['nullable', 'date', 'after:now'],
@@ -52,9 +58,8 @@ class StoreUrlRequest extends FormRequest
     {
         return [
             'original_url.url' => 'Please enter a valid http or https URL.',
-            'custom_slug.alpha_dash' => 'The custom slug may only contain letters, numbers, dashes and underscores.',
-            'custom_slug.not_in' => 'That custom slug is reserved. Please choose another.',
-            'custom_slug.unique' => 'That custom slug is already taken.',
+            'custom_slug.regex' => 'The slug may only contain letters, numbers and hyphens, and must start and end with a letter or number.',
+            'custom_slug.unique' => 'This slug is already taken.',
         ];
     }
 }
