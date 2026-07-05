@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\RedirectController;
 use App\Http\Controllers\SlugAvailabilityController;
 use App\Http\Controllers\UrlController;
 use Illuminate\Support\Facades\Route;
@@ -26,3 +27,9 @@ Route::get('api/slugs/{slug}/available', SlugAvailabilityController::class)
 
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';
+
+// Public slug redirect. MUST stay the LAST route so it never shadows real
+// application paths; the constraint limits it to single-segment slugs.
+Route::get('/{slug}', [RedirectController::class, 'handle'])
+    ->where('slug', '[a-zA-Z0-9-]+')
+    ->name('redirect');
