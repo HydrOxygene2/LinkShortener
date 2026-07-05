@@ -478,7 +478,7 @@ const removeLogo = () => {
                     </label>
                     <label class="cursor-pointer rounded-md border border-[#19140035] px-3 py-1 dark:border-[#3E3E3A]">
                         Upload logo
-                        <input type="file" accept="image/png,image/jpeg,image/svg+xml" class="hidden" @change="uploadLogo" />
+                        <input type="file" accept="image/png,image/jpeg" class="hidden" @change="uploadLogo" />
                     </label>
                     <button type="button" class="rounded-md border border-[#19140035] px-3 py-1 dark:border-[#3E3E3A]" @click="removeLogo">
                         Remove logo

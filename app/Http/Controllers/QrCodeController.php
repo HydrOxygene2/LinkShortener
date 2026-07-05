@@ -50,8 +50,9 @@ class QrCodeController extends Controller
     {
         Gate::authorize('update', $url);
 
+        // Raster only: embedding untrusted SVG in the generated SVG is an XSS risk.
         $request->validate([
-            'logo' => ['required', 'file', 'mimes:png,jpg,jpeg,svg', 'max:500'],
+            'logo' => ['required', 'file', 'mimes:png,jpg,jpeg', 'max:500'],
         ]);
 
         $dir = "qr-logos/{$request->user()->id}";

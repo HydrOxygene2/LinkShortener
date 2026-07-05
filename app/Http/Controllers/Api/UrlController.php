@@ -21,7 +21,8 @@ class UrlController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $search = $request->query('search');
+        $searchParam = $request->query('search');
+        $search = is_string($searchParam) ? $searchParam : null;
 
         $urls = Url::belongingTo($request->user())
             ->when($search, function ($q) use ($search) {
