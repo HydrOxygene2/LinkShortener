@@ -46,14 +46,20 @@ class RedirectController extends Controller
         }
 
         // Record the click asynchronously and bump the denormalized counter.
-        RecordClickJob::dispatch(
-            $url->id,
-            $request->ip(),
-            $request->userAgent(),
-            $request->header('referer'),
-        );
+        // Click tracking must never break the redirect, so a queue/DB failure is
+        // reported and swallowed rather than surfaced to the visitor.
+        try {
+            RecordClickJob::dispatch(
+                $url->id,
+                $request->ip(),
+                $request->userAgent(),
+                $request->header('referer'),
+            );
 
-        $url->increment('click_count');
+            $url->increment('click_count');
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return redirect()->away($url->original_url, 302);
     }
