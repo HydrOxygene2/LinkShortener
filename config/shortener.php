@@ -57,4 +57,23 @@ return [
         'maxmind_license_key' => env('MAXMIND_LICENSE_KEY'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Rate Limits
+    |--------------------------------------------------------------------------
+    |
+    | Named limiters registered in AppServiceProvider and applied to routes via
+    | the `throttle:<name>` middleware. Each is [max attempts, decay minutes].
+    |
+    */
+
+    'rate_limits' => [
+        'redirect' => ['max' => 60, 'minutes' => 1],           // per IP
+        'password_verify' => ['max' => 5, 'minutes' => 1],     // per slug+IP
+        'slug_availability' => ['max' => 30, 'minutes' => 1],  // per IP
+        'url_creation' => ['max' => 30, 'minutes' => 1],       // per user
+        'api' => ['max' => 60, 'minutes' => 1],                // per user
+        'guest_creation' => ['max' => 5, 'minutes' => 60],     // per IP (issue #17)
+    ],
+
 ];

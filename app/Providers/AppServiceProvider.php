@@ -22,14 +22,33 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Password attempts: 5 per minute per slug per IP (issue #11).
-        RateLimiter::for('password-verify', function (Request $request) {
-            return Limit::perMinute(5)->by($request->route('slug').'|'.$request->ip());
-        });
+        // Named rate limiters, all configurable via config/shortener.php (#16).
+        $limits = config('shortener.rate_limits');
 
-        // Authenticated API: 60 per minute per user (issue #15).
-        RateLimiter::for('api', function (Request $request) {
-            return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
-        });
+        // Public redirect: per IP.
+        RateLimiter::for('redirect', fn (Request $request) => Limit::perMinutes(
+            $limits['redirect']['minutes'], $limits['redirect']['max']
+        )->by($request->ip()));
+
+        // Password attempts: per slug per IP (#11).
+        RateLimiter::for('password-verify', fn (Request $request) => Limit::perMinutes(
+            $limits['password_verify']['minutes'], $limits['password_verify']['max']
+        )->by($request->route('slug').'|'.$request->ip()));
+
+        // Slug availability check: per IP (#5).
+        RateLimiter::for('slug-availability', fn (Request $request) => Limit::perMinutes(
+            $limits['slug_availability']['minutes'], $limits['slug_availability']['max']
+        )->by($request->ip()));
+
+        // URL creation: per user when authenticated, else the stricter guest
+        // limit per IP (guest shortening arrives in #17).
+        RateLimiter::for('url-creation', fn (Request $request) => $request->user()
+            ? Limit::perMinutes($limits['url_creation']['minutes'], $limits['url_creation']['max'])->by($request->user()->id)
+            : Limit::perMinutes($limits['guest_creation']['minutes'], $limits['guest_creation']['max'])->by($request->ip()));
+
+        // Authenticated API: per user (#15).
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinutes(
+            $limits['api']['minutes'], $limits['api']['max']
+        )->by($request->user()?->id ?: $request->ip()));
     }
 }
