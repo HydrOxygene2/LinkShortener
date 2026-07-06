@@ -27,12 +27,26 @@ class AnalyticsService
             '90d' => [now()->subDays(90), now(), 'day'],
             'all' => [null, null, 'day'],
             'custom' => [
-                $from ? Carbon::parse($from)->startOfDay() : now()->subDays(30),
-                $to ? Carbon::parse($to)->endOfDay() : now(),
+                $this->parseOrNull($from)?->startOfDay() ?? now()->subDays(30),
+                $this->parseOrNull($to)?->endOfDay() ?? now(),
                 'day',
             ],
             default => [now()->subDays(30), now(), 'day'], // 30d
         };
+    }
+
+    /**
+     * Parse a user-supplied date, returning null when it is missing or
+     * unparseable so a bad ?from=/&to= falls back to the default window
+     * instead of throwing an uncaught InvalidFormatException (HTTP 500).
+     */
+    private function parseOrNull(?string $value): ?Carbon
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return rescue(fn () => Carbon::parse($value), null, false);
     }
 
     /**

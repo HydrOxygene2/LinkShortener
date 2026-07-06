@@ -37,4 +37,21 @@ class AnalyticsTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page->component('Analytics/Index')->has('summary'));
     }
+
+    public function test_invalid_custom_range_falls_back_instead_of_500(): void
+    {
+        $user = User::factory()->create();
+        $url = Url::factory()->for($user)->has(Click::factory()->count(2))->create();
+
+        // Unparseable custom from/to must degrade to the default window, not 500.
+        $this->actingAs($user)
+            ->get("/urls/{$url->id}/analytics?range=custom&from=garbage&to=also-bad")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Analytics/Show')->has('summary'));
+
+        $this->actingAs($user)
+            ->get('/analytics?range=custom&from=garbage')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Analytics/Index')->has('summary'));
+    }
 }

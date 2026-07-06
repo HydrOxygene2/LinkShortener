@@ -44,6 +44,11 @@ class RecordClickJob implements ShouldQueue
             'os' => $parsed['os'],
             'device_type' => $parsed['device_type'],
             'is_bot' => $parser->isBot($this->userAgent),
+            // Stamp in the app timezone (UTC). Click::$timestamps is false, so
+            // without this the DB's useCurrent() default writes created_at in the
+            // MySQL session timezone, which can differ from now() and drop recent
+            // clicks out of bounded analytics ranges (today/7d/30d/90d).
+            'created_at' => now(),
             // country/city are filled by the chained geolocation job below.
         ]);
 
