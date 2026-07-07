@@ -2,6 +2,8 @@
 
 use Illuminate\Support\Str;
 
+// Plain English: how the app connects to its database — the filing cabinet where
+// all the links, clicks, and user accounts are stored.
 return [
 
     /*
@@ -16,6 +18,7 @@ return [
     |
     */
 
+    // Ships with SQLite by default; switch to `mysql` (XAMPP) for local/prod runs.
     'default' => env('DB_CONNECTION', 'sqlite'),
 
     /*
@@ -53,6 +56,8 @@ return [
             'unix_socket' => env('DB_SOCKET', ''),
             'charset' => env('DB_CHARSET', 'utf8mb4'),
             'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            // Pin the DB session to UTC so timestamps match the app clock (config/app.php) and don't drift by the server's offset.
+            'timezone' => '+00:00',
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,
