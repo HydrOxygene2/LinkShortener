@@ -4,13 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Jobs\RecordClickJob;
 use App\Models\Url;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
+// In plain terms: this is what happens when someone clicks a short link. It checks the
+// link is valid (not disabled, expired, locked, or used up), quietly logs the visit,
+// and then forwards the visitor to the real destination website.
+// Public entry point for short links: gatekeeps (active/expiry/password/limit) then 302s.
 class RedirectController extends Controller
 {
     /**
@@ -100,9 +103,15 @@ class RedirectController extends Controller
     }
 
     /**
-     * Queue the click (never blocking the redirect) and 302 to the destination.
+     * Queue the click (never blocking the redirect) and send the visitor onward.
+     *
+     * Uses Inertia::location so that when the request originates from the Inertia
+     * password prompt (an XHR submit), the client performs a real top-level
+     * navigation to the destination. A plain 302 to an external URL can't be
+     * followed by XHR (CORS blocks it); for direct link hits (non-Inertia GET)
+     * Inertia::location degrades to an ordinary 302.
      */
-    private function recordAndRedirect(Request $request, Url $url): RedirectResponse
+    private function recordAndRedirect(Request $request, Url $url): Response
     {
         try {
             RecordClickJob::dispatch(
@@ -114,9 +123,10 @@ class RedirectController extends Controller
 
             $url->increment('click_count');
         } catch (\Throwable $e) {
+            // Analytics must never block the redirect: swallow and report failures.
             report($e);
         }
 
-        return redirect()->away($url->original_url, 302);
+        return Inertia::location($url->original_url);
     }
 }
