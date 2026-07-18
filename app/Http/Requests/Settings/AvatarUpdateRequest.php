@@ -18,6 +18,15 @@ class AvatarUpdateRequest extends FormRequest
     private const MAX_UPLOAD_DIMENSION = 4000;
 
     /**
+     * Largest accepted upload size (KB). Generous for a photo that gets
+     * downscaled to 1024px anyway, but a hard ingress ceiling so we don't
+     * rely on php.ini alone: the dimension check below reads only the image
+     * header, so without this a caller could still stream huge byte payloads
+     * to temp disk before that guard runs (disk/bandwidth abuse).
+     */
+    private const MAX_UPLOAD_KILOBYTES = 10240;
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -29,11 +38,13 @@ class AvatarUpdateRequest extends FormRequest
                 'required',
                 'image',
                 'mimes:jpeg,png,webp',
-                // No file-size cap: oversized images are accepted and downscaled
-                // in the controller. PHP's upload_max_filesize/post_max_size
-                // (php.ini) remain the only hard byte ceiling. The dimension
-                // check below reads only the image header (getimagesize), so a
-                // decompression bomb is rejected before it is decoded.
+                // Byte-size ceiling (defense-in-depth). Images within the
+                // dimension cap below are still accepted and downscaled in the
+                // controller — this only rejects abusively large payloads
+                // before they reach storage. The dimension check reads only the
+                // image header (getimagesize), so a decompression bomb is
+                // rejected before it is decoded.
+                'max:'.self::MAX_UPLOAD_KILOBYTES,
                 Rule::dimensions()
                     ->maxWidth(self::MAX_UPLOAD_DIMENSION)
                     ->maxHeight(self::MAX_UPLOAD_DIMENSION),
@@ -51,6 +62,8 @@ class AvatarUpdateRequest extends FormRequest
         return [
             'avatar.dimensions' => 'The image is too large. Please use one no bigger than '
                 .self::MAX_UPLOAD_DIMENSION.'×'.self::MAX_UPLOAD_DIMENSION.' pixels.',
+            'avatar.max' => 'The image is too large. Please use a file under '
+                .(self::MAX_UPLOAD_KILOBYTES / 1024).' MB.',
         ];
     }
 }

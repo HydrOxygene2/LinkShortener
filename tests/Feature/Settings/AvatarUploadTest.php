@@ -145,6 +145,23 @@ class AvatarUploadTest extends TestCase
         $this->assertLessThanOrEqual(1024, max($width, $height));
     }
 
+    public function test_image_beyond_the_byte_size_cap_is_rejected()
+    {
+        Storage::fake('public');
+        $user = User::factory()->create();
+
+        // Within the dimension cap but over the 10 MB byte ceiling — rejected
+        // before it reaches storage.
+        $oversized = UploadedFile::fake()->image('big.jpg', 1000, 1000)->size(11 * 1024);
+
+        $this->actingAs($user)
+            ->from('/settings/profile')
+            ->post('/settings/profile/avatar', ['avatar' => $oversized])
+            ->assertSessionHasErrors('avatar');
+
+        $this->assertCount(0, $user->refresh()->getMedia('avatar'));
+    }
+
     public function test_image_beyond_the_dimension_safety_net_is_rejected()
     {
         Storage::fake('public');
