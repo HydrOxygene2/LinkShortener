@@ -23,9 +23,10 @@ class DatabaseSeeder extends Seeder
             'email' => 'demo@example.com',
         ]);
 
-        // The demo user is both a normal user and an admin, so the seeded login
-        // can exercise the admin area during local QA.
-        $user->assignRole('admin');
+        // The demo user is promoted to admin only in local dev, so the seeded
+        // login can exercise the admin area during QA. Never grant admin to a
+        // known-credential demo account outside local (issue #48 review).
+        $user->assignRole(app()->environment('local') ? 'admin' : 'user');
 
         // 10 links for the demo user, spanning a mix of realistic states.
         $urls = collect()
