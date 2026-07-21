@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Url;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
@@ -24,10 +26,24 @@ class AdminAccessTest extends TestCase
     {
         $admin = User::factory()->create();
         $admin->assignRole('admin');
+        Url::factory()->count(2)->create(['user_id' => $admin->id]);
 
         $this->actingAs($admin)
             ->get(route('admin.dashboard'))
-            ->assertOk();
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('admin/Dashboard')
+                ->has('stats', fn (AssertableInertia $s) => $s
+                    ->where('users', 1)
+                    ->where('links', 2)
+                    ->where('clicks', 0)
+                )
+                ->has('users', 1, fn (AssertableInertia $u) => $u
+                    ->where('email', $admin->email)
+                    ->where('roles', ['admin'])
+                    ->etc()
+                )
+            );
     }
 
     public function test_non_admin_user_is_forbidden(): void
