@@ -24,7 +24,11 @@ Route::middleware('auth')->group(function () {
         return Inertia::render('settings/Appearance');
     })->name('appearance');
 
-    Route::get('settings/tokens', [ApiTokenController::class, 'edit'])->name('api-tokens.edit');
-    Route::post('settings/tokens', [ApiTokenController::class, 'store'])->name('api-tokens.store');
-    Route::delete('settings/tokens/{token}', [ApiTokenController::class, 'destroy'])->name('api-tokens.destroy');
+    // API token management requires a verified email: an unverified account
+    // must not be able to mint tokens that would otherwise reach the API.
+    Route::middleware('verified')->group(function () {
+        Route::get('settings/tokens', [ApiTokenController::class, 'edit'])->name('api-tokens.edit');
+        Route::post('settings/tokens', [ApiTokenController::class, 'store'])->name('api-tokens.store');
+        Route::delete('settings/tokens/{token}', [ApiTokenController::class, 'destroy'])->name('api-tokens.destroy');
+    });
 });
