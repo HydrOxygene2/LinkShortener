@@ -2,10 +2,10 @@
 
 namespace App\Services;
 
+use App\Exceptions\SlugGenerationException;
 use App\Models\Url;
 use Illuminate\Support\Facades\Hash;
 use InvalidArgumentException;
-use RuntimeException;
 
 class UrlShortenerService
 {
@@ -55,7 +55,7 @@ class UrlShortenerService
     /**
      * Generate a unique, non-reserved base62 slug, retrying on collisions.
      *
-     * @throws RuntimeException when no unique slug is found within the retry limit.
+     * @throws SlugGenerationException when no unique slug is found within the retry limit.
      */
     public function generateSlug(int $length = self::SLUG_LENGTH): string
     {
@@ -67,7 +67,7 @@ class UrlShortenerService
             }
         }
 
-        throw new RuntimeException('Unable to generate a unique slug after '.self::MAX_SLUG_RETRIES.' attempts.');
+        throw new SlugGenerationException('Unable to generate a unique slug after '.self::MAX_SLUG_RETRIES.' attempts.');
     }
 
     /**

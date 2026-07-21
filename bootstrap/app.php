@@ -23,6 +23,13 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        // Attach shared context to every reported exception so log records
+        // (files + the `logs` table) carry who/where without per-site plumbing.
+        $exceptions->context(fn (): array => array_filter([
+            'user_id' => optional(auth()->user())->id,
+            'url' => request()?->fullUrl(),
+        ], fn ($value) => $value !== null));
+
         // Friendly 429 responses: JSON for API, a styled page for the web (#16).
         $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
             $retryAfter = (int) ($e->getHeaders()['Retry-After'] ?? 60);

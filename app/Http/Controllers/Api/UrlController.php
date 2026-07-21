@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\SlugGenerationException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UrlResource;
 use App\Models\Url;
@@ -11,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -61,6 +63,17 @@ class UrlController extends Controller
             ]);
         } catch (InvalidArgumentException $e) {
             throw ValidationException::withMessages(['url' => $e->getMessage()]);
+        } catch (SlugGenerationException $e) {
+            // Slug space momentarily exhausted: log and return a 500 the client
+            // can retry, rather than an unhandled error.
+            Log::error('Slug generation failed', [
+                'user_id' => $request->user()?->id,
+                'exception' => $e,
+            ]);
+
+            return response()->json([
+                'message' => 'We could not generate a unique short link. Please try again.',
+            ], 500);
         }
 
         if (isset($data['max_clicks'])) {

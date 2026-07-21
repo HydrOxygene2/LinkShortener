@@ -7,6 +7,8 @@ use App\Services\ReferrerParser;
 use App\Services\UserAgentParserService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Records a single click for a shortened URL, off the request path.
@@ -56,6 +58,18 @@ class RecordClickJob implements ShouldQueue
         if ($ip !== null && config('shortener.geolocation.enabled', true)) {
             GeolocateClickJob::dispatch($click->id, $ip);
         }
+    }
+
+    /**
+     * A click that never recorded is lost analytics data, not a user-facing
+     * failure — log it at ERROR so the gap is visible without alerting noise.
+     */
+    public function failed(Throwable $e): void
+    {
+        Log::error('Click recording failed', [
+            'url_id' => $this->urlId,
+            'exception' => $e,
+        ]);
     }
 
     /**

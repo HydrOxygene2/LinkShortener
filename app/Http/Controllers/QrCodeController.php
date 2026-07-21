@@ -8,8 +8,10 @@ use chillerlan\QRCode\Output\QRCodeOutputException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 class QrCodeController extends Controller
 {
@@ -56,8 +58,19 @@ class QrCodeController extends Controller
         ]);
 
         $dir = "qr-logos/{$request->user()->id}";
-        Storage::deleteDirectory($dir); // keep exactly one logo per user
-        $request->file('logo')->storeAs($dir, 'logo.'.$request->file('logo')->extension());
+
+        try {
+            Storage::deleteDirectory($dir); // keep exactly one logo per user
+            $request->file('logo')->storeAs($dir, 'logo.'.$request->file('logo')->extension());
+        } catch (Throwable $e) {
+            Log::error('QR logo upload failed', [
+                'user_id' => $request->user()->id,
+                'url_id' => $url->id,
+                'exception' => $e,
+            ]);
+
+            return back()->withErrors(['logo' => 'We could not save that logo. Please try again.']);
+        }
 
         return back()->with('success', 'Logo uploaded.');
     }
