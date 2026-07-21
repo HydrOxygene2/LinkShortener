@@ -1,5 +1,6 @@
 <?php
 
+use App\Logging\DatabaseLogger;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -54,8 +55,16 @@ return [
 
         'stack' => [
             'driver' => 'stack',
-            'channels' => explode(',', env('LOG_STACK', 'single')),
+            'channels' => explode(',', env('LOG_STACK', 'daily,database')),
             'ignore_exceptions' => false,
+        ],
+
+        // Persists ERROR/CRITICAL records to the `logs` table for a queryable
+        // history (issue #45). Self-guarded: a DB failure degrades silently.
+        'database' => [
+            'driver' => 'custom',
+            'via' => DatabaseLogger::class,
+            'level' => env('LOG_DB_LEVEL', 'error'),
         ],
 
         'single' => [

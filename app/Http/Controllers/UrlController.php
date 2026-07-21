@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\SlugGenerationException;
 use App\Http\Requests\StoreUrlRequest;
 use App\Http\Requests\UpdateUrlRequest;
 use App\Models\Url;
@@ -9,6 +10,7 @@ use App\Services\UrlShortenerService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -94,6 +96,17 @@ class UrlController extends Controller
             // as inline validation errors rather than a 500.
             throw ValidationException::withMessages([
                 'original_url' => $e->getMessage(),
+            ]);
+        } catch (SlugGenerationException $e) {
+            // Slug space momentarily exhausted: log and ask the user to retry
+            // instead of returning an unhandled 500.
+            Log::error('Slug generation failed', [
+                'user_id' => $user?->id,
+                'exception' => $e,
+            ]);
+
+            return back()->withErrors([
+                'original_url' => 'We could not generate a unique short link. Please try again.',
             ]);
         }
 

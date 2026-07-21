@@ -6,6 +6,8 @@ use App\Models\Click;
 use App\Services\GeoLocationService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Resolves a click's IP to country/city, off the redirect path.
@@ -37,5 +39,17 @@ class GeolocateClickJob implements ShouldQueue
                 'city' => $location->city,
             ]);
         }
+    }
+
+    /**
+     * Runs after all retries are exhausted. Geolocation is best-effort, so a
+     * permanent failure just leaves country/city null — log it at ERROR.
+     */
+    public function failed(Throwable $e): void
+    {
+        Log::error('Click geolocation failed', [
+            'click_id' => $this->clickId,
+            'exception' => $e,
+        ]);
     }
 }
