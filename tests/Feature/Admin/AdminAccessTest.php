@@ -46,6 +46,18 @@ class AdminAccessTest extends TestCase
             );
     }
 
+    public function test_user_with_the_permission_directly_can_access(): void
+    {
+        // Gating is permission-driven: a user granted 'access admin' directly
+        // (no admin role) still gets in.
+        $user = User::factory()->create();
+        $user->givePermissionTo('access admin');
+
+        $this->actingAs($user)
+            ->get(route('admin.dashboard'))
+            ->assertOk();
+    }
+
     public function test_non_admin_user_is_forbidden(): void
     {
         $user = User::factory()->create();

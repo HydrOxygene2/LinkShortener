@@ -9,8 +9,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Admin area (issue #48). Access is gated by the `role:admin` middleware on the
- * route group, so no per-action authorization is repeated here.
+ * Admin area (issue #48). Access is gated by the `permission:access admin`
+ * middleware on the route, so no per-action authorization is repeated here.
  */
 class AdminController extends Controller
 {

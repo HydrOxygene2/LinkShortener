@@ -31,9 +31,11 @@ Route::get('analytics', [AnalyticsController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('analytics');
 
-// Admin area: gated by the spatie 'admin' role (issue #48).
+// Admin area (issue #48). Gated by the 'access admin' permission (granted to
+// the admin role) rather than the role directly, so access is driven by
+// permissions and any future admin-capable role works without changing routes.
 Route::get('admin', [AdminController::class, 'index'])
-    ->middleware(['auth', 'verified', 'role:admin'])
+    ->middleware(['auth', 'verified', 'permission:access admin'])
     ->name('admin.dashboard');
 
 // Create a shortened URL. Guests allowed (throttled per IP); auth users per user.
