@@ -46,4 +46,48 @@ class ExceptionLoggingTest extends TestCase
             'message' => 'Slug generation failed',
         ]);
     }
+
+    public function test_api_slug_exhaustion_returns_500_json_and_is_logged(): void
+    {
+        $this->mock(UrlShortenerService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('create')
+                ->once()
+                ->andThrow(new SlugGenerationException('Unable to generate a unique slug after 5 attempts.'));
+        });
+
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/v1/urls', [
+            'url' => 'https://example.com/some/page',
+        ]);
+
+        $response->assertStatus(500);
+        $response->assertExactJson([
+            'message' => 'We could not generate a unique short link. Please try again.',
+        ]);
+
+        $this->assertDatabaseHas('logs', [
+            'level' => 'error',
+            'message' => 'Slug generation failed',
+        ]);
+    }
+
+    public function test_guest_slug_exhaustion_logs_with_null_user(): void
+    {
+        config(['shortener.guest.enabled' => true]);
+
+        $this->mock(UrlShortenerService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('create')
+                ->once()
+                ->andThrow(new SlugGenerationException('exhausted'));
+        });
+
+        $response = $this->post(route('urls.store'), [
+            'original_url' => 'https://example.com/guest',
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHasErrors('original_url');
+        $this->assertDatabaseHas('logs', ['level' => 'error', 'message' => 'Slug generation failed']);
+    }
 }
