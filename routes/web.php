@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\QrCodeController;
 use App\Http\Controllers\RedirectController;
@@ -29,6 +30,11 @@ Route::get('dashboard', [UrlController::class, 'index'])
 Route::get('analytics', [AnalyticsController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('analytics');
+
+// Admin area: gated by the spatie 'admin' role (issue #48).
+Route::get('admin', [AdminController::class, 'index'])
+    ->middleware(['auth', 'verified', 'role:admin'])
+    ->name('admin.dashboard');
 
 // Create a shortened URL. Guests allowed (throttled per IP); auth users per user.
 Route::post('urls', [UrlController::class, 'store'])
