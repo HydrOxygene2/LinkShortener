@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +23,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Surface N+1s at the source (issue #46): any lazy-loaded relationship
+        // throws outside production, so a future N+1 fails tests/dev immediately
+        // instead of silently degrading performance. No-op in production.
+        Model::preventLazyLoading(! $this->app->isProduction());
+
         // Named rate limiters, all configurable via config/shortener.php (#16).
         $limits = config('shortener.rate_limits');
 

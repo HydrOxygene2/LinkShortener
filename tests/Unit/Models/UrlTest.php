@@ -17,6 +17,10 @@ class UrlTest extends TestCase
         $user = User::factory()->create();
         $url = Url::factory()->for($user)->has(Click::factory()->count(3))->create();
 
+        // Eager load explicitly: lazy loading is disabled app-wide (issue #46).
+        $url->load('user', 'clicks.url');
+        $user->load('urls');
+
         $this->assertTrue($url->user->is($user));
         $this->assertCount(3, $url->clicks);
         $this->assertTrue($user->urls->contains($url));
