@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\QrCodeController;
 use App\Http\Controllers\RedirectController;
@@ -29,6 +30,13 @@ Route::get('dashboard', [UrlController::class, 'index'])
 Route::get('analytics', [AnalyticsController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('analytics');
+
+// Admin area (issue #48). Gated by the 'access admin' permission (granted to
+// the admin role) rather than the role directly, so access is driven by
+// permissions and any future admin-capable role works without changing routes.
+Route::get('admin', [AdminController::class, 'index'])
+    ->middleware(['auth', 'verified', 'permission:access admin'])
+    ->name('admin.dashboard');
 
 // Create a shortened URL. Guests allowed (throttled per IP); auth users per user.
 Route::post('urls', [UrlController::class, 'store'])
