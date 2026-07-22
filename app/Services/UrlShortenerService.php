@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\SlugGenerationException;
 use App\Models\Url;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 
 class UrlShortenerService
@@ -117,6 +118,38 @@ class UrlShortenerService
         if ($this->isOwnDomain($url)) {
             throw new InvalidArgumentException('You cannot shorten a link that points back to this application.');
         }
+
+        if ($this->isBlockedDomain($url)) {
+            // Security event: record the attempt to shorten a banned destination.
+            Log::warning('Blocked shortening attempt to a banned destination domain', ['url' => $url]);
+
+            throw new InvalidArgumentException('This destination domain is not allowed.');
+        }
+    }
+
+    /**
+     * Whether the URL's host is on the configured destination blocklist.
+     *
+     * Matches the exact host and any subdomain of a blocked domain (a trailing
+     * dot in the host is normalized away first).
+     */
+    private function isBlockedDomain(string $url): bool
+    {
+        $host = strtolower(rtrim((string) parse_url($url, PHP_URL_HOST), '.'));
+
+        if ($host === '') {
+            return false;
+        }
+
+        foreach ((array) config('shortener.blocked_domains', []) as $blocked) {
+            $blocked = strtolower(trim((string) $blocked));
+
+            if ($blocked !== '' && ($host === $blocked || str_ends_with($host, '.'.$blocked))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -22,6 +22,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Blocked Destination Domains
+    |--------------------------------------------------------------------------
+    |
+    | Hosts that may never be used as a shortened link's destination, to blunt
+    | phishing/malware laundering through the trusted short domain. Matches the
+    | exact host and any subdomain (e.g. "evil.test" also blocks "x.evil.test").
+    | Configure via a comma-separated SHORTENER_BLOCKED_DOMAINS env value.
+    |
+    */
+
+    'blocked_domains' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('SHORTENER_BLOCKED_DOMAINS', ''))
+    ))),
+
+    /*
+    |--------------------------------------------------------------------------
     | Privacy
     |--------------------------------------------------------------------------
     |
