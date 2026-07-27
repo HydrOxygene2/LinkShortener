@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use Database\Factories\LogEntryFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A persisted log record (table `logs`).
@@ -13,6 +16,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 class LogEntry extends Model
 {
+    /** @use HasFactory<LogEntryFactory> */
+    use HasFactory;
+
     protected $table = 'logs';
 
     public $timestamps = false;
@@ -23,4 +29,19 @@ class LogEntry extends Model
         'context' => 'array',
         'created_at' => 'datetime',
     ];
+
+    /**
+     * The user who was authenticated when the record was written.
+     *
+     * There is no foreign key behind this column (a log must survive deletion
+     * of the user it references), so this relation legitimately resolves to
+     * null even when user_id is set — callers must treat that as "deleted
+     * account" rather than "no user".
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
 }

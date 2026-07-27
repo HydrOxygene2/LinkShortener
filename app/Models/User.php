@@ -41,6 +41,15 @@ class User extends Authenticatable implements HasMedia, MustVerifyEmail
         'password',
         'remember_token',
         'media',
+        // Checking a permission hydrates these relations on the model instance,
+        // and HandleInertiaRequests shares that same instance as auth.user — so
+        // without hiding them, every role name and pivot row would be
+        // serialised into every Inertia response. $hidden does cover relations
+        // (see HasAttributes::getArrayableRelations), which is also how 'media'
+        // above is kept out of the payload. Code that needs role names reads
+        // them explicitly, e.g. AdminController's roles->pluck('name').
+        'roles',
+        'permissions',
     ];
 
     /**
