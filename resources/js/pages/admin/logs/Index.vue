@@ -3,7 +3,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 
 interface LogUser {
     id: number;
@@ -64,6 +64,10 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Logs', href: '/admin/logs' },
 ];
 
+// Must match LogQueryService's default range, which is what the server falls
+// back to for any unrecognised value.
+const DEFAULT_RANGE = '30d';
+
 // ---- Filter state (seeded from the server, every value a string) -------------
 const search = ref(props.filters.search);
 const level = ref(props.filters.level);
@@ -107,6 +111,10 @@ const submitDebounced = () => {
     timer = window.setTimeout(submit, 300);
 };
 
+// Without this, typing and then opening a log within 300ms fires a list request
+// from an unmounted component and yanks the admin straight back to the list.
+onUnmounted(() => window.clearTimeout(timer));
+
 // Text inputs debounce; selects and dates fire immediately from their handlers.
 watch([search, url, user], () => {
     if (suppress) return;
@@ -134,7 +142,10 @@ const clearFilters = async () => {
     method.value = '';
     user.value = '';
     url.value = '';
-    range.value = '';
+    // The server normalises an unknown range to 30d, so reset to 30d rather than
+    // '' — otherwise no preset pill is highlighted while a 30-day window is
+    // actually in force, and the pill row disagrees with the rows on screen.
+    range.value = DEFAULT_RANGE;
     from.value = '';
     to.value = '';
     await nextTick();
@@ -149,8 +160,12 @@ const secondaryCount = computed(() => secondaryValues.value.filter((v) => v !== 
 const secondaryOpen = ref([props.filters.channel, props.filters.method, props.filters.user, props.filters.url].some((v) => v !== ''));
 
 // `sort` is deliberately excluded: it is not something "Clear filters" resets.
-const hasAnyFilter = computed(() =>
-    [search.value, level.value, channel.value, method.value, user.value, url.value, range.value, from.value, to.value].some((v) => v !== ''),
+// The default range is excluded too, so the button does not offer to clear the
+// state the page already arrives in.
+const hasAnyFilter = computed(
+    () =>
+        [search.value, level.value, channel.value, method.value, user.value, url.value, from.value, to.value].some((v) => v !== '') ||
+        (range.value !== '' && range.value !== DEFAULT_RANGE),
 );
 
 // ---- Presentation helpers ---------------------------------------------------

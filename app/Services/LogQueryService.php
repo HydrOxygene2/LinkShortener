@@ -24,6 +24,12 @@ class LogQueryService
     /** Longest accepted length for any free-text filter value. */
     public const MAX_INPUT = 200;
 
+    /** Highest accepted page number, so a huge ?page= can't force a pathological OFFSET scan. */
+    public const MAX_PAGE = 10000;
+
+    /** Most channels offered in the filter dropdown. */
+    public const MAX_CHANNELS = 50;
+
     /** PSR-3 levels, ordered most to least severe. */
     public const LEVELS = ['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'];
 
@@ -92,8 +98,7 @@ class LogQueryService
     }
 
     /**
-     * Clamp the page number. Capped at 10000 so a huge ?page= can't force the
-     * database into a pathological OFFSET scan.
+     * Clamp the page number into [1, MAX_PAGE].
      */
     private function page(mixed $value): int
     {
@@ -101,7 +106,7 @@ class LogQueryService
             return 1;
         }
 
-        return is_numeric($value) ? max(1, min(10000, (int) $value)) : 1;
+        return is_numeric($value) ? max(1, min(self::MAX_PAGE, (int) $value)) : 1;
     }
 
     /**
@@ -197,12 +202,53 @@ class LogQueryService
             '7d' => [now()->subDays(7), now()],
             '90d' => [now()->subDays(90), now()],
             'all' => [null, null],
-            'custom' => [
-                $this->parseOrNull($from)?->startOfDay() ?? now()->subDays(30),
-                $this->parseOrNull($to)?->endOfDay() ?? now(),
-            ],
-            default => [now()->subDays(30), now()], // 30d
+            'custom' => $this->resolveCustom($from, $to),
+            default => $this->defaultWindow(), // 30d
         };
+    }
+
+    /**
+     * Resolve a custom from/to pair, treating each bound independently.
+     *
+     * A missing or unparseable bound leaves that side *unbounded* rather than
+     * defaulting to 30 days ago. That matters because it is reachable with
+     * entirely valid input: the UI's date fields switch the range to 'custom'
+     * as soon as either one is touched, so filling in only "to" used to inject a
+     * 30-day floor and silently drop every older row — returning nothing at all
+     * once "to" was itself more than 30 days back.
+     *
+     * If neither bound is usable, or the user inverted them, fall back to the
+     * default window instead of returning a range that can never match.
+     *
+     * @return array{0: ?Carbon, 1: ?Carbon}
+     */
+    private function resolveCustom(?string $from, ?string $to): array
+    {
+        $start = $this->parseOrNull($from)?->startOfDay();
+        $end = $this->parseOrNull($to)?->endOfDay();
+
+        if ($start === null && $end === null) {
+            return $this->defaultWindow();
+        }
+
+        if ($start !== null && $end !== null && $start->greaterThan($end)) {
+            return $this->defaultWindow();
+        }
+
+        return [$start, $end];
+    }
+
+    /**
+     * The window applied whenever no usable range was supplied.
+     *
+     * Every unfiltered view carries this lower bound so the database can range
+     * scan created_at before the unindexable LIKE filters are applied.
+     *
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    private function defaultWindow(): array
+    {
+        return [now()->subDays(30), now()];
     }
 
     /**
@@ -226,8 +272,8 @@ class LogQueryService
     /**
      * Distinct channels present in the table, for the filter dropdown.
      *
-     * Capped at 50: the column is unbounded user-ish data (a misconfigured
-     * channel name would otherwise render an unusable select).
+     * Capped: the column is unbounded user-ish data (a misconfigured channel
+     * name would otherwise render an unusable select).
      *
      * @return list<string>
      */
@@ -236,7 +282,7 @@ class LogQueryService
         $channels = LogEntry::query()
             ->whereNotNull('channel')
             ->distinct()
-            ->limit(50)
+            ->limit(self::MAX_CHANNELS)
             ->pluck('channel')
             ->map(fn (mixed $channel): string => (string) $channel)
             ->all();

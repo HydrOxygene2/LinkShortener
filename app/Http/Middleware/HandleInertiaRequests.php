@@ -44,11 +44,13 @@ class HandleInertiaRequests extends Middleware
             'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
                 'user' => $request->user()?->loadMissing('media'),
-                // Capability flags rather than the role/permission relations:
-                // eager-loading those onto the shared user would serialise every
-                // role name into every response ($hidden does not cover
-                // relations). The nav only needs to know whether to show the
-                // admin links.
+                // A capability flag rather than the role/permission relations —
+                // the nav only needs to know whether to show the admin links.
+                //
+                // Note that can() itself hydrates the roles and permissions
+                // relations on the user instance shared above, so User::$hidden
+                // lists both to keep them out of the payload. Removing them from
+                // $hidden would leak every role name into every response.
                 'can' => [
                     'accessAdmin' => (bool) $request->user()?->can('access admin'),
                 ],

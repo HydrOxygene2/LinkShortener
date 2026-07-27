@@ -165,6 +165,47 @@ class LogViewerFilterTest extends TestCase
             ->assertOk();
     }
 
+    public function test_custom_range_with_only_an_end_date_has_no_lower_bound(): void
+    {
+        // Regression: an empty `from` used to be filled in with "30 days ago",
+        // so this search returned nothing at all — the only row it should match
+        // is older than that floor. Reachable with valid input, because the UI
+        // switches to range=custom as soon as either date field is touched.
+        LogEntry::factory()->at(now()->subDays(100))->create(['message' => 'very old']);
+        LogEntry::factory()->at(now()->subDay())->create(['message' => 'recent']);
+
+        $to = now()->subDays(50)->toDateString();
+
+        $this->assertSame(['very old'], $this->messages('?range=custom&from=&to='.$to));
+    }
+
+    public function test_custom_range_with_only_a_start_date_has_no_upper_bound(): void
+    {
+        LogEntry::factory()->at(now()->subDays(400))->create(['message' => 'before the start']);
+        LogEntry::factory()->at(now()->subDays(100))->create(['message' => 'after the start']);
+        LogEntry::factory()->at(now()->subMinute())->create(['message' => 'just now']);
+
+        $from = now()->subDays(300)->toDateString();
+
+        // Newest first, and nothing is cut off at the top of the range.
+        $this->assertSame(
+            ['just now', 'after the start'],
+            $this->messages('?range=custom&from='.$from.'&to=')
+        );
+    }
+
+    public function test_inverted_custom_range_falls_back_to_the_default_window(): void
+    {
+        // from after to can never match anything, so the viewer shows the
+        // default 30-day window rather than an empty page.
+        LogEntry::factory()->at(now()->subDay())->create(['message' => 'recent']);
+
+        $from = now()->subDays(2)->toDateString();
+        $to = now()->subDays(10)->toDateString();
+
+        $this->assertSame(['recent'], $this->messages('?range=custom&from='.$from.'&to='.$to));
+    }
+
     // ---------------------------------------------------------------- search
 
     public function test_search_matches_a_word_in_the_message(): void

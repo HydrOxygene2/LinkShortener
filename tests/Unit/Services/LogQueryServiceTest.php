@@ -174,7 +174,7 @@ class LogQueryServiceTest extends TestCase
         $this->assertSame('2026-01-31 23:59:59', $end?->format('Y-m-d H:i:s'));
     }
 
-    public function test_unparseable_custom_dates_fall_back_without_throwing(): void
+    public function test_custom_range_with_neither_bound_usable_falls_back_to_thirty_days(): void
     {
         [$start, $end] = $this->service()->resolveRange('custom', 'garbage', 'also-bad');
 
@@ -182,11 +182,43 @@ class LogQueryServiceTest extends TestCase
         $this->assertSame('2026-07-27 12:00:00', $end?->format('Y-m-d H:i:s'));
     }
 
-    public function test_custom_range_with_only_one_bound_fills_in_the_other(): void
+    public function test_custom_range_with_only_a_start_is_open_ended(): void
     {
+        // The missing side must stay unbounded. Substituting a concrete date
+        // would impose a limit the user never asked for.
         [$start, $end] = $this->service()->resolveRange('custom', '2026-07-01', null);
 
         $this->assertSame('2026-07-01 00:00:00', $start?->format('Y-m-d H:i:s'));
+        $this->assertNull($end);
+    }
+
+    public function test_custom_range_with_only_an_end_has_no_lower_bound(): void
+    {
+        // Regression: this used to become [now()-30d, end], which silently
+        // dropped every older row and matched nothing at all once `to` was
+        // itself more than 30 days back.
+        [$start, $end] = $this->service()->resolveRange('custom', null, '2026-01-31');
+
+        $this->assertNull($start);
+        $this->assertSame('2026-01-31 23:59:59', $end?->format('Y-m-d H:i:s'));
+    }
+
+    public function test_custom_range_with_an_unparseable_start_is_never_inverted(): void
+    {
+        // A bad `from` next to a valid `to` must not produce start > end, which
+        // is a window no row can ever satisfy.
+        [$start, $end] = $this->service()->resolveRange('custom', 'garbage', '2026-01-31');
+
+        $this->assertNotNull($end);
+        $this->assertTrue($start === null || $start->lessThan($end));
+    }
+
+    public function test_user_inverted_custom_range_falls_back_to_thirty_days(): void
+    {
+        // from after to: prefer the default window over an impossible range.
+        [$start, $end] = $this->service()->resolveRange('custom', '2026-07-20', '2026-07-01');
+
+        $this->assertSame('2026-06-27 12:00:00', $start?->format('Y-m-d H:i:s'));
         $this->assertSame('2026-07-27 12:00:00', $end?->format('Y-m-d H:i:s'));
     }
 
@@ -209,5 +241,16 @@ class LogQueryServiceTest extends TestCase
         LogEntry::factory()->create(['channel' => null]);
 
         $this->assertSame(['database', 'queue'], $this->service()->channelOptions());
+    }
+
+    public function test_channel_options_are_capped_at_fifty_entries(): void
+    {
+        // `channel` is effectively unbounded data, so a misconfigured logger
+        // must not be able to render an unusable filter dropdown.
+        for ($i = 0; $i < 60; $i++) {
+            LogEntry::factory()->fromChannel('channel-'.str_pad((string) $i, 3, '0', STR_PAD_LEFT))->create();
+        }
+
+        $this->assertCount(50, $this->service()->channelOptions());
     }
 }

@@ -43,7 +43,9 @@ class LogViewerController extends Controller
     {
         $filters = $this->logs->sanitise($request);
 
-        [$column, $direction] = self::SORTS[$filters['sort']];
+        // sanitise() already guarantees a whitelisted key; the fallback keeps a
+        // future drift between the two whitelists from becoming a 500.
+        [$column, $direction] = self::SORTS[$filters['sort']] ?? self::SORTS['newest'];
 
         $logs = $this->logs
             ->apply(LogEntry::query()->with('user:id,name,email'), $filters)
@@ -54,26 +56,7 @@ class LogViewerController extends Controller
             ->orderBy('id', $direction)
             ->paginate(perPage: self::PER_PAGE, page: $filters['page'])
             ->withQueryString()
-            ->through(fn (LogEntry $log): array => [
-                'id' => $log->id,
-                'level' => $log->level,
-                'level_name' => $log->level_name,
-                'message' => Str::limit((string) $log->message, self::PREVIEW),
-                'channel' => $log->channel,
-                'exception_class' => $log->exception_class,
-                'method' => $log->method,
-                // Null preserved (the column is nullable for console/queue logs);
-                // an empty string would render as a blank link target.
-                'url' => $log->url === null ? null : Str::limit($log->url, self::PREVIEW),
-                'ip' => $log->ip,
-                'user' => $this->userPayload($log),
-                // Booleans instead of the values themselves: a page of stack
-                // traces and context blobs is megabytes of JSON the list never
-                // renders. The detail view fetches them per row.
-                'has_context' => $log->getRawOriginal('context') !== null,
-                'has_trace' => $log->getRawOriginal('trace') !== null,
-                'created_at' => $log->created_at,
-            ]);
+            ->through(fn (LogEntry $log): array => $this->listRow($log));
 
         return Inertia::render('admin/logs/Index', [
             'logs' => $logs,
@@ -87,6 +70,39 @@ class LogViewerController extends Controller
             // filters", which a total of 0 cannot tell apart.
             'hasAnyLogs' => LogEntry::query()->exists(),
         ]);
+    }
+
+    /**
+     * One row of the log list.
+     *
+     * Named rather than inlined so the list payload has a single definition:
+     * the frontend's LogRow interface and the payload-shape tests both describe
+     * exactly this array.
+     *
+     * @return array<string, mixed>
+     */
+    private function listRow(LogEntry $log): array
+    {
+        return [
+            'id' => $log->id,
+            'level' => $log->level,
+            'level_name' => $log->level_name,
+            'message' => Str::limit((string) $log->message, self::PREVIEW),
+            'channel' => $log->channel,
+            'exception_class' => $log->exception_class,
+            'method' => $log->method,
+            // Null preserved (the column is nullable for console/queue logs);
+            // an empty string would render as a blank link target.
+            'url' => $log->url === null ? null : Str::limit($log->url, self::PREVIEW),
+            'ip' => $log->ip,
+            'user' => $this->userPayload($log),
+            // Booleans instead of the values themselves: a page of stack traces
+            // and context blobs is megabytes of JSON the list never renders.
+            // The detail view loads them for one row instead.
+            'has_context' => $log->getRawOriginal('context') !== null,
+            'has_trace' => $log->getRawOriginal('trace') !== null,
+            'created_at' => $log->created_at,
+        ];
     }
 
     /**
