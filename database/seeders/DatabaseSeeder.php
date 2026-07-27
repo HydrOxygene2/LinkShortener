@@ -15,10 +15,18 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // Roles/permissions first (issue #48) so users can be assigned roles.
+        $this->call(RolesAndPermissionsSeeder::class);
+
         $user = User::factory()->create([
             'name' => 'Demo User',
             'email' => 'demo@example.com',
         ]);
+
+        // The demo user is promoted to admin only in local dev, so the seeded
+        // login can exercise the admin area during QA. Never grant admin to a
+        // known-credential demo account outside local (issue #48 review).
+        $user->assignRole(app()->environment('local') ? 'admin' : 'user');
 
         // 10 links for the demo user, spanning a mix of realistic states.
         $urls = collect()
