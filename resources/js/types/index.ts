@@ -2,6 +2,8 @@ import type { LucideIcon } from 'lucide-vue-next';
 
 export interface Auth {
     user: User;
+    /** Server-computed gates. Shared on every response, `false` for guests. */
+    can: { accessAdmin: boolean };
 }
 
 export interface BreadcrumbItem {

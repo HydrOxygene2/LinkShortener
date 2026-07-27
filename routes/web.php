@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\LogViewerController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\QrCodeController;
@@ -37,6 +38,17 @@ Route::get('analytics', [AnalyticsController::class, 'index'])
 Route::get('admin', [AdminController::class, 'index'])
     ->middleware(['auth', 'verified', 'permission:access admin'])
     ->name('admin.dashboard');
+
+// Admin log viewer (issue #55). Same permission gate as the dashboard.
+Route::middleware(['auth', 'verified', 'permission:access admin'])->group(function () {
+    Route::get('admin/logs', [LogViewerController::class, 'index'])->name('admin.logs.index');
+
+    // whereNumber so a non-numeric segment 404s on the route rather than
+    // reaching implicit binding (and never falls through to the slug catch-all).
+    Route::get('admin/logs/{log}', [LogViewerController::class, 'show'])
+        ->whereNumber('log')
+        ->name('admin.logs.show');
+});
 
 // Create a shortened URL. Guests allowed (throttled per IP); auth users per user.
 Route::post('urls', [UrlController::class, 'store'])

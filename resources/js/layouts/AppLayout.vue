@@ -23,6 +23,14 @@ withDefaults(defineProps<Props>(), {
                     <span class="text-[#706f6c] dark:text-[#A1A09A]">{{ $page.props.auth.user.name }}</span>
                     <Link :href="route('dashboard')" class="text-[#1b1b18] hover:underline dark:text-[#EDEDEC]"> My Links </Link>
                     <Link :href="route('analytics')" class="text-[#1b1b18] hover:underline dark:text-[#EDEDEC]"> Analytics </Link>
+                    <!-- `can?.` is load-bearing: any response whose auth payload omits `can` must not blank the layout. -->
+                    <Link
+                        v-if="$page.props.auth.can?.accessAdmin === true"
+                        :href="route('admin.logs.index')"
+                        class="text-[#1b1b18] hover:underline dark:text-[#EDEDEC]"
+                    >
+                        Logs
+                    </Link>
                     <Link method="post" :href="route('logout')" as="button" class="cursor-pointer text-[#1b1b18] hover:underline dark:text-[#EDEDEC]">
                         Log out
                     </Link>
